@@ -7,6 +7,11 @@
 
   const STORAGE_KEY_SETTINGS = 'smartcal_settings_v1';
   const STORAGE_KEY_CACHE = 'smartcal_cache_v1';
+  const STORAGE_KEY_WEATHER_CACHE = 'smartcal_weather_cache_v1';
+  const REQUIRED_GAS_VERSION = '1.6.0';
+  const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+  const WEATHER_TTL_MS = 15 * 60 * 1000;
+  const MAX_CACHED_MONTHS = 6;
 
   const DEFAULT_SETTINGS = {
     gasUrl: '',
@@ -107,15 +112,21 @@
     selectedCreateColorId: '', // '' = follow calendar color
     calendars: [],
     events: [],
+    monthCache: {}, // { 'YYYY-MM': { events, syncedAt } }
     tasks: [],
     taskLists: [],
     tasksEnabled: true,
-    weather: null, // { current, dailyByDate }
+    weather: null, // { currentTemp, currentCode, dailyByDate }
+    lastWeatherSyncAt: 0,
     isDemoMode: true,
     isLoading: false,
     lastSyncAt: null,
+    gasApiVersion: null,
+    gasUpgradeDismissed: false,
     expandedEventIds: new Set()
   };
+
+  let syncRequestSeq = 0;
 
   // DOM References
   const el = {
@@ -141,6 +152,8 @@
 
     demoBanner: document.getElementById('demoBanner'),
     openSetupFromBannerBtn: document.getElementById('openSetupFromBannerBtn'),
+    gasUpgradeBanner: document.getElementById('gasUpgradeBanner'),
+    dismissGasUpgradeBtn: document.getElementById('dismissGasUpgradeBtn'),
 
     weekdayRow: document.getElementById('weekdayRow'),
     calendarGrid: document.getElementById('calendarGrid'),
@@ -188,12 +201,23 @@
     typeBtns: Array.from(document.querySelectorAll('.type-btn')),
     addItemForm: document.getElementById('addItemForm'),
     itemTitleInput: document.getElementById('itemTitleInput'),
+    itemDateLabel: document.getElementById('itemDateLabel'),
     itemDateInput: document.getElementById('itemDateInput'),
+    endDateField: document.getElementById('endDateField'),
+    itemEndDateInput: document.getElementById('itemEndDateInput'),
     allDayField: document.getElementById('allDayField'),
     itemAllDayInput: document.getElementById('itemAllDayInput'),
     timeFields: document.getElementById('timeFields'),
     itemStartTimeInput: document.getElementById('itemStartTimeInput'),
     itemEndTimeInput: document.getElementById('itemEndTimeInput'),
+    recurrenceReminderRow: document.getElementById('recurrenceReminderRow'),
+    recurrenceField: document.getElementById('recurrenceField'),
+    itemRecurrenceSelect: document.getElementById('itemRecurrenceSelect'),
+    reminderField: document.getElementById('reminderField'),
+    itemReminderSelect: document.getElementById('itemReminderSelect'),
+    recurrenceUntilField: document.getElementById('recurrenceUntilField'),
+    itemRecurrenceUntilInput: document.getElementById('itemRecurrenceUntilInput'),
+    recurringEditHint: document.getElementById('recurringEditHint'),
     locationField: document.getElementById('locationField'),
     itemLocationInput: document.getElementById('itemLocationInput'),
     calendarPickerField: document.getElementById('calendarPickerField'),
@@ -321,11 +345,78 @@
   }
 
   /* ========================================================================
-     Initialization
+     Initialization & Instant Cache Helpers
      ====================================================================== */
 
+  function getMonthKey(year, month) {
+    return `${year}-${String(month + 1).padStart(2, '0')}`;
+  }
+
+  function compareSemver(a, b) {
+    const pa = String(a || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    }
+    return 0;
+  }
+
+  function updateGasUpgradeBanner() {
+    if (!el.gasUpgradeBanner) return;
+    const isOutdated =
+      !state.isDemoMode &&
+      !state.gasUpgradeDismissed &&
+      state.lastSyncAt &&
+      (!state.gasApiVersion || compareSemver(state.gasApiVersion, REQUIRED_GAS_VERSION) < 0);
+    el.gasUpgradeBanner.classList.toggle('hidden', !isOutdated);
+  }
+
+  function applyCachedMonth(year, month) {
+    const key = getMonthKey(year, month);
+    const entry = state.monthCache && state.monthCache[key];
+    if (entry && Array.isArray(entry.events)) {
+      state.events = normalizeBirthdayEvents(entry.events, state.calendars);
+      if (entry.syncedAt) state.lastSyncAt = entry.syncedAt;
+      return true;
+    }
+    return false;
+  }
+
+  function pruneMonthCache(map) {
+    const keys = Object.keys(map || {});
+    if (keys.length <= MAX_CACHED_MONTHS) return map;
+    keys.sort((a, b) => {
+      const ta = new Date((map[a] && map[a].syncedAt) || 0).getTime();
+      const tb = new Date((map[b] && map[b].syncedAt) || 0).getTime();
+      return tb - ta;
+    });
+    const pruned = {};
+    keys.slice(0, MAX_CACHED_MONTHS).forEach((k) => {
+      pruned[k] = map[k];
+    });
+    return pruned;
+  }
+
+  async function persistCache() {
+    state.monthCache = pruneMonthCache(state.monthCache);
+    await storageSet(STORAGE_KEY_CACHE, {
+      calendars: state.calendars,
+      events: state.events,
+      months: state.monthCache,
+      tasks: state.tasks,
+      taskLists: state.taskLists,
+      lastSyncAt: state.lastSyncAt,
+      gasApiVersion: state.gasApiVersion
+    });
+  }
+
   async function init() {
-    const saved = await storageGet(STORAGE_KEY_SETTINGS);
+    const [saved, cached, cachedWeather] = await Promise.all([
+      storageGet(STORAGE_KEY_SETTINGS),
+      storageGet(STORAGE_KEY_CACHE),
+      storageGet(STORAGE_KEY_WEATHER_CACHE)
+    ]);
+
     if (saved && typeof saved === 'object') {
       state.settings = { ...DEFAULT_SETTINGS, ...saved };
     }
@@ -333,26 +424,45 @@
 
     applyTheme(state.settings.theme);
     bindEvents();
-    renderAll();
 
-    // Load cached data first for instant perceived speed
+    // 優先秒開快取天氣（地點相符即刻顯示）
+    if (
+      cachedWeather &&
+      cachedWeather.weather &&
+      Math.abs(Number(cachedWeather.lat) - Number(state.settings.weatherLat)) < 0.01 &&
+      Math.abs(Number(cachedWeather.lon) - Number(state.settings.weatherLon)) < 0.01
+    ) {
+      state.weather = cachedWeather.weather;
+      state.lastWeatherSyncAt = Number(cachedWeather.cachedAt || 0);
+      el.weatherCity.textContent = state.settings.weatherCity || '台北';
+      renderWeather();
+    }
+
+    // 優先秒開快取行事曆與 Tasks，再於背景靜默同步最新資料
     if (!state.isDemoMode) {
-      const cached = await storageGet(STORAGE_KEY_CACHE);
-      if (cached && Array.isArray(cached.events)) {
+      if (cached && typeof cached === 'object') {
         state.calendars = cached.calendars || [];
-        state.events = normalizeBirthdayEvents(cached.events, state.calendars);
         state.tasks = cached.tasks || [];
         state.taskLists = cached.taskLists || [];
         state.lastSyncAt = cached.lastSyncAt || null;
-        renderAll();
+        state.gasApiVersion = cached.gasApiVersion || null;
+        if (cached.months && typeof cached.months === 'object') {
+          state.monthCache = cached.months;
+        }
+        const applied = applyCachedMonth(state.viewYear, state.viewMonth);
+        if (!applied && Array.isArray(cached.events)) {
+          state.events = normalizeBirthdayEvents(cached.events, state.calendars);
+        }
       }
-      syncMonthData();
+      renderAll();
+      updateGasUpgradeBanner();
+      syncMonthData({ silent: true });
     } else {
       loadDemoData();
       renderAll();
     }
 
-    fetchWeather();
+    fetchWeather(false);
   }
 
   function isConfigured() {
@@ -369,6 +479,7 @@
     const d1 = offsetDateKey(today, 1);
     const d2 = offsetDateKey(today, 2);
     const d4 = offsetDateKey(today, 4);
+    const d5 = offsetDateKey(today, 5);
     const dMinus2 = offsetDateKey(today, -2);
     const d7 = offsetDateKey(today, 7);
 
@@ -405,13 +516,15 @@
         calendarName: '工作行事曆',
         color: '#2563eb',
         title: '產品設計雙週同步會議',
-        description: '確認下季 Roadmap 與側邊欄交互規格。',
+        description: '確認下季 Roadmap 與側邊欄交互規格。\nhttps://meet.google.com/abc-defg-hij',
         location: 'Google Meet',
         isAllDay: false,
         startDate: d0,
         endDate: d0,
         startTime: '10:00',
         endTime: '11:00',
+        isRecurring: true,
+        popupReminders: [10],
         isBill: false,
         billAmount: null,
         gmailUrl: null
@@ -428,6 +541,7 @@
         endDate: d0,
         startTime: '18:30',
         endTime: '19:15',
+        popupReminders: [30],
         isBill: false,
         billAmount: null,
         gmailUrl: null
@@ -452,14 +566,15 @@
         id: 'demo-ev-3',
         calendarName: '個人',
         color: '#2563eb',
-        title: '週末咖啡廳閱讀 & 整理筆記',
-        description: '',
-        location: '民生社區',
-        isAllDay: false,
+        title: '宜蘭週末小旅行',
+        description: '礁溪溫泉 + 頭城咖啡廳放空兩天一夜。',
+        location: '宜蘭縣礁溪鄉',
+        isAllDay: true,
         startDate: d4,
-        endDate: d4,
-        startTime: '14:00',
-        endTime: '16:30',
+        endDate: d5,
+        startTime: null,
+        endTime: null,
+        popupReminders: [1440],
         isBill: false,
         billAmount: null,
         gmailUrl: null
@@ -626,55 +741,99 @@
     });
   }
 
-  async function syncMonthData(showSuccessToast = false) {
+  async function syncMonthData(opts = false) {
+    const showSuccessToast = typeof opts === 'boolean' ? opts : Boolean(opts && opts.showSuccessToast);
+    const silent = typeof opts === 'object' && opts !== null ? Boolean(opts.silent) : false;
+
     if (state.isDemoMode) {
       renderAll();
       if (showSuccessToast) showToast('目前為示範模式，請在設定中連結 GAS');
       return;
     }
 
+    const reqSeq = ++syncRequestSeq;
+    const targetYear = state.viewYear;
+    const targetMonth = state.viewMonth;
+    const targetMonthKey = getMonthKey(targetYear, targetMonth);
+
     state.isLoading = true;
     el.refreshBtn.classList.add('spinning');
-    el.syncStatusText.textContent = '同步中…';
+    if (!silent || !state.lastSyncAt) {
+      el.syncStatusText.textContent = '同步中…';
+    }
 
     try {
-      const range = getVisibleRangeForMonth(state.viewYear, state.viewMonth);
+      const range = getVisibleRangeForMonth(targetYear, targetMonth);
       const data = await gasGet({
         action: 'getMonthData',
         start: range.start,
         end: range.end
       });
 
-      if (Array.isArray(data.calendars)) {
-        state.calendars = data.calendars;
+      // 若使用者已快速切到其他月份，僅存入該月快取而不覆蓋目前畫面
+      const syncedAt = new Date().toISOString();
+      const calendars = Array.isArray(data.calendars) ? data.calendars : state.calendars;
+      const normalizedEvents = normalizeBirthdayEvents(data.events || [], calendars);
+
+      state.monthCache[targetMonthKey] = {
+        events: normalizedEvents,
+        syncedAt
+      };
+
+      if (reqSeq !== syncRequestSeq) {
+        await persistCache();
+        return;
       }
-      state.events = normalizeBirthdayEvents(data.events || [], state.calendars);
+
+      state.calendars = calendars;
+      state.events = normalizedEvents;
       state.tasks = data.tasks || [];
       state.taskLists = data.taskLists || [];
       state.tasksEnabled = data.tasksEnabled !== false;
-      state.lastSyncAt = new Date().toISOString();
+      state.lastSyncAt = syncedAt;
+      state.gasApiVersion = data.apiVersion || null;
 
-      await storageSet(STORAGE_KEY_CACHE, {
-        calendars: state.calendars,
-        events: state.events,
-        tasks: state.tasks,
-        taskLists: state.taskLists,
-        lastSyncAt: state.lastSyncAt
-      });
+      await persistCache();
 
       renderAll();
+      updateGasUpgradeBanner();
       if (!state.tasksEnabled && data.tasksError) {
         showToast(data.tasksError, 4500);
       } else if (showSuccessToast) {
         showToast('已同步最新行事曆與 Tasks');
       }
     } catch (err) {
+      if (reqSeq !== syncRequestSeq) return;
       console.error('Sync failed:', err);
-      el.syncStatusText.textContent = '同步失敗';
-      showToast('同步失敗：' + err.message, 4000);
+      el.syncStatusText.textContent = state.lastSyncAt ? '使用快取（離線）' : '同步失敗';
+      if (!silent) {
+        showToast('同步失敗：' + err.message, 4000);
+      }
     } finally {
-      state.isLoading = false;
-      el.refreshBtn.classList.remove('spinning');
+      if (reqSeq === syncRequestSeq) {
+        state.isLoading = false;
+        el.refreshBtn.classList.remove('spinning');
+      }
+    }
+  }
+
+  function maybeBackgroundRefresh() {
+    // 檢查是否已跨午夜換日
+    const freshToday = toDateKey(new Date());
+    if (freshToday !== state.todayKey) {
+      state.todayKey = freshToday;
+      renderAll();
+    }
+
+    if (!state.isDemoMode && !state.isLoading) {
+      const lastMs = state.lastSyncAt ? new Date(state.lastSyncAt).getTime() : 0;
+      if (!lastMs || Date.now() - lastMs >= AUTO_SYNC_INTERVAL_MS) {
+        syncMonthData({ silent: true });
+      }
+    }
+
+    if (!state.lastWeatherSyncAt || Date.now() - state.lastWeatherSyncAt >= WEATHER_TTL_MS) {
+      fetchWeather(false);
     }
   }
 
@@ -707,12 +866,18 @@
   }
 
   /* ========================================================================
-     Weather API (Open-Meteo — Free, No API Key Required)
+     Weather API (Open-Meteo — Free, No API Key Required, with Local Cache)
      ====================================================================== */
 
-  async function fetchWeather() {
+  async function fetchWeather(force = false) {
     const { weatherLat, weatherLon, weatherCity } = state.settings;
     el.weatherCity.textContent = weatherCity || '台北';
+
+    if (!force && state.weather && state.lastWeatherSyncAt && Date.now() - state.lastWeatherSyncAt < WEATHER_TTL_MS) {
+      renderWeather();
+      renderSelectedDayForecast();
+      return;
+    }
 
     try {
       const url =
@@ -745,12 +910,23 @@
         currentCode: data.current.weather_code,
         dailyByDate
       };
+      state.lastWeatherSyncAt = Date.now();
+
+      await storageSet(STORAGE_KEY_WEATHER_CACHE, {
+        lat: weatherLat,
+        lon: weatherLon,
+        city: weatherCity,
+        cachedAt: state.lastWeatherSyncAt,
+        weather: state.weather
+      });
 
       renderWeather();
       renderSelectedDayForecast();
     } catch (err) {
       console.warn('Weather fetch error:', err);
-      el.weatherDesc.textContent = '無法取得天氣';
+      if (!state.weather) {
+        el.weatherDesc.textContent = '無法取得天氣';
+      }
     }
   }
 
@@ -1224,7 +1400,13 @@
         if (!isCurrentMonth) {
           state.viewYear = cellDate.getFullYear();
           state.viewMonth = cellDate.getMonth();
-          syncMonthData();
+          if (!state.isDemoMode) {
+            applyCachedMonth(state.viewYear, state.viewMonth);
+          }
+          renderMonthlyCalendar();
+          renderAgenda();
+          syncMonthData({ silent: true });
+          return;
         }
         renderMonthlyCalendar();
         renderAgenda();
@@ -1505,6 +1687,45 @@
     });
   }
 
+  function extractMeetingLink(ev) {
+    const text = `${ev.location || ''}\n${ev.description || ''}`;
+    const patterns = [
+      { regex: /https:\/\/meet\.google\.com\/[a-z0-9-]+(?:[/?#][^\s<>)"']*)?/i, label: '加入 Meet' },
+      { regex: /https:\/\/(?:[a-z0-9-]+\.)?zoom\.us\/(?:j|my|wc|s)\/[^\s<>)"']+/i, label: '加入 Zoom' },
+      { regex: /https:\/\/teams\.(?:microsoft|live)\.com\/[^\s<>)"']+/i, label: '加入 Teams' },
+      { regex: /https:\/\/(?:[a-z0-9-]+\.)?webex\.com\/[^\s<>)"']+/i, label: '加入 Webex' },
+      { regex: /https:\/\/line\.me\/R\/meeting\/[^\s<>)"']+/i, label: '加入 LINE 會議' },
+      { regex: /https:\/\/(?:meet\.jit\.si|whereby\.com|app\.gather\.town)\/[^\s<>)"']+/i, label: '加入會議' }
+    ];
+    for (const p of patterns) {
+      const m = text.match(p.regex);
+      if (m) {
+        const cleanUrl = m[0].replace(/[.,;:!?)\]}>]+$/, '');
+        return { url: cleanUrl, label: p.label };
+      }
+    }
+    return null;
+  }
+
+  function formatReminderLabel(mins) {
+    if (mins === 0) return '準時提醒';
+    if (mins % 1440 === 0) return `${mins / 1440}天前`;
+    if (mins % 60 === 0) return `${mins / 60}小時前`;
+    return `${mins}分前`;
+  }
+
+  function formatMultiDayLabel(ev, currentKey) {
+    if (!ev.startDate || !ev.endDate || ev.endDate <= ev.startDate) return null;
+    const s = parseDateKey(ev.startDate);
+    const e = parseDateKey(ev.endDate);
+    const c = parseDateKey(currentKey);
+    const totalDays = Math.round((e - s) / 86400000) + 1;
+    const dayIndex = Math.max(1, Math.min(totalDays, Math.round((c - s) / 86400000) + 1));
+    const sLabel = `${s.getMonth() + 1}/${s.getDate()}`;
+    const eLabel = `${e.getMonth() + 1}/${e.getDate()}`;
+    return `第 ${dayIndex}/${totalDays} 天 · ${sLabel}–${eLabel}`;
+  }
+
   function renderEventsList(events) {
     el.eventsList.innerHTML = '';
     events.forEach((ev) => {
@@ -1556,6 +1777,50 @@
         content.appendChild(meta);
       }
 
+      const multiDayLabel = formatMultiDayLabel(ev, state.selectedDateKey);
+      const hasReminder = Array.isArray(ev.popupReminders) && ev.popupReminders.length > 0;
+      if (multiDayLabel || ev.isRecurring || hasReminder) {
+        const tagRow = document.createElement('div');
+        tagRow.className = 'event-tag-row';
+        if (multiDayLabel) {
+          const spanPill = document.createElement('span');
+          spanPill.className = 'event-info-pill';
+          spanPill.textContent = `📅 ${multiDayLabel}`;
+          tagRow.appendChild(spanPill);
+        }
+        if (ev.isRecurring) {
+          const recPill = document.createElement('span');
+          recPill.className = 'event-info-pill';
+          recPill.textContent = '🔁 重複';
+          tagRow.appendChild(recPill);
+        }
+        if (hasReminder) {
+          const remPill = document.createElement('span');
+          remPill.className = 'event-info-pill';
+          remPill.textContent = `🔔 ${formatReminderLabel(ev.popupReminders[0])}`;
+          tagRow.appendChild(remPill);
+        }
+        content.appendChild(tagRow);
+      }
+
+      const meeting = extractMeetingLink(ev);
+      if (meeting) {
+        const joinLink = document.createElement('a');
+        joinLink.className = 'meeting-join-btn';
+        joinLink.href = meeting.url;
+        joinLink.target = '_blank';
+        joinLink.rel = 'noopener noreferrer';
+        joinLink.title = meeting.url;
+        joinLink.innerHTML =
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+          '<rect x="1.8" y="3.8" width="8.6" height="8.4" rx="1.6"/>' +
+          '<path d="M10.4 6.6l3.8-2.1v6.6l-3.8-2.1Z"/>' +
+          '</svg>' +
+          `<span>${meeting.label}</span>`;
+        joinLink.addEventListener('click', (e) => e.stopPropagation());
+        content.appendChild(joinLink);
+      }
+
       main.appendChild(timeCol);
       main.appendChild(dot);
       main.appendChild(content);
@@ -1575,7 +1840,7 @@
 
         card.style.cursor = 'pointer';
         card.addEventListener('click', (e) => {
-          if (e.target.closest('button')) return;
+          if (e.target.closest('a') || e.target.closest('button')) return;
           if (state.expandedEventIds.has(ev.id)) {
             state.expandedEventIds.delete(ev.id);
           } else {
@@ -1752,6 +2017,21 @@
      Add Modal & Settings Modal
      ====================================================================== */
 
+  function setReminderSelectValue(val) {
+    // 清除上次動態新增的自訂提醒選項
+    Array.from(el.itemReminderSelect.querySelectorAll('option[data-custom="true"]')).forEach((opt) => opt.remove());
+    const strVal = String(val ?? 'default');
+    const exists = Array.from(el.itemReminderSelect.options).some((opt) => opt.value === strVal);
+    if (!exists && strVal !== 'default' && strVal !== 'none' && !isNaN(Number(strVal))) {
+      const customOpt = document.createElement('option');
+      customOpt.value = strVal;
+      customOpt.dataset.custom = 'true';
+      customOpt.textContent = formatReminderLabel(Number(strVal));
+      el.itemReminderSelect.appendChild(customOpt);
+    }
+    el.itemReminderSelect.value = strVal;
+  }
+
   function openAddModal(defaultType = 'event') {
     state.editingEvent = null;
     state.addModalType = defaultType;
@@ -1763,9 +2043,16 @@
 
     el.itemTitleInput.value = '';
     el.itemDateInput.value = state.selectedDateKey;
+    el.itemDateInput.dataset.prevDate = state.selectedDateKey;
+    el.itemEndDateInput.value = state.selectedDateKey;
+    el.itemEndDateInput.min = state.selectedDateKey;
     el.itemAllDayInput.checked = defaultType === 'bill';
     el.itemStartTimeInput.value = '09:00';
     el.itemEndTimeInput.value = '10:00';
+    el.itemRecurrenceSelect.value = 'none';
+    el.itemRecurrenceUntilInput.value = '';
+    el.itemRecurrenceUntilInput.min = state.selectedDateKey;
+    setReminderSelectValue('default');
     el.itemLocationInput.value = '';
     el.itemNotesInput.value = '';
 
@@ -1806,10 +2093,22 @@
     el.itemTitleInput.value = ev.isBill
       ? ev.title.replace(/^💳\s*/, '').replace(/^\[繳費\]\s*/, '')
       : ev.title;
-    el.itemDateInput.value = ev.startDate || state.selectedDateKey;
+    const startDate = ev.startDate || state.selectedDateKey;
+    const endDate = ev.endDate && ev.endDate >= startDate ? ev.endDate : startDate;
+    el.itemDateInput.value = startDate;
+    el.itemDateInput.dataset.prevDate = startDate;
+    el.itemEndDateInput.value = endDate;
+    el.itemEndDateInput.min = startDate;
     el.itemAllDayInput.checked = Boolean(ev.isAllDay);
     el.itemStartTimeInput.value = ev.startTime || '09:00';
     el.itemEndTimeInput.value = ev.endTime || '10:00';
+    el.itemRecurrenceSelect.value = 'none';
+    el.itemRecurrenceUntilInput.value = '';
+    const existingReminder =
+      Array.isArray(ev.popupReminders) && ev.popupReminders.length > 0
+        ? String(ev.popupReminders[0])
+        : 'default';
+    setReminderSelectValue(existingReminder);
     el.itemLocationInput.value = ev.location || '';
     el.itemNotesInput.value = ev.description || '';
 
@@ -1943,10 +2242,28 @@
     const isTask = t === 'task';
     const isBill = t === 'bill';
     const isHoliday = t === 'holiday';
+    const isEvent = t === 'event';
+    const isEditing = Boolean(state.editingEvent);
 
-    el.allDayField.classList.toggle('hidden', isTask || isBill || isHoliday);
-    el.timeFields.classList.toggle('hidden', isTask || isBill || isHoliday || el.itemAllDayInput.checked);
-    el.locationField.classList.toggle('hidden', isTask || isBill || isHoliday);
+    el.itemDateLabel.textContent = isEvent ? '開始日期' : '日期';
+    el.endDateField.classList.toggle('hidden', !isEvent);
+    el.allDayField.classList.toggle('hidden', !isEvent);
+    el.timeFields.classList.toggle('hidden', !isEvent || el.itemAllDayInput.checked);
+
+    // 重複規則僅在新增行程/繳費時顯示；提醒支援行程與繳費（新增與編輯皆可）
+    const showRecurrence = (isEvent || isBill) && !isEditing;
+    const showReminder = isEvent || isBill;
+    el.recurrenceField.classList.toggle('hidden', !showRecurrence);
+    el.reminderField.classList.toggle('hidden', !showReminder);
+    el.recurrenceReminderRow.classList.toggle('hidden', !showRecurrence && !showReminder);
+
+    const hasRecurrence = showRecurrence && el.itemRecurrenceSelect.value !== 'none';
+    el.recurrenceUntilField.classList.toggle('hidden', !hasRecurrence);
+
+    const showRecurringHint = isEditing && Boolean(state.editingEvent && state.editingEvent.isRecurring);
+    el.recurringEditHint.classList.toggle('hidden', !showRecurringHint);
+
+    el.locationField.classList.toggle('hidden', !isEvent);
     el.calendarPickerField.classList.toggle('hidden', isTask || isHoliday);
     el.taskListField.classList.toggle('hidden', !isTask);
     el.itemNotesInput.parentElement.classList.toggle('hidden', isHoliday);
@@ -2006,9 +2323,21 @@
       } else {
         const isBill = t === 'bill';
         const isAllDay = isBill || el.itemAllDayInput.checked;
+        const rawEndDate = !isBill && el.itemEndDateInput.value ? el.itemEndDateInput.value : date;
+        const endDate = rawEndDate >= date ? rawEndDate : date;
         const startTime = isAllDay ? null : el.itemStartTimeInput.value;
         const endTime = isAllDay ? null : el.itemEndTimeInput.value;
         const location = isBill ? '' : el.itemLocationInput.value.trim();
+        const recurrence = !state.editingEvent ? (el.itemRecurrenceSelect.value || 'none') : 'none';
+        const recurrenceUntil =
+          recurrence !== 'none' && el.itemRecurrenceUntilInput.value
+            ? el.itemRecurrenceUntilInput.value
+            : '';
+        const reminderMinutes = el.itemReminderSelect.value || 'default';
+        const parsedDemoReminders =
+          reminderMinutes !== 'default' && reminderMinutes !== 'none' && !isNaN(Number(reminderMinutes))
+            ? [Number(reminderMinutes)]
+            : [];
         const targetCal = getSelectedCreateCalendar();
         const chosenColor = GOOGLE_EVENT_COLORS.find((c) => c.id === state.selectedCreateColorId);
 
@@ -2031,9 +2360,10 @@
                 location,
                 isAllDay,
                 startDate: date,
-                endDate: date,
+                endDate,
                 startTime,
                 endTime,
+                popupReminders: parsedDemoReminders,
                 isBill,
                 billAmount: amtMatch ? amtMatch[1] : null
               };
@@ -2046,6 +2376,7 @@
               originalStartIso: orig.startIso || '',
               title,
               date,
+              endDate,
               isAllDay,
               startTime,
               endTime,
@@ -2053,7 +2384,8 @@
               description: notes,
               isBill,
               calendarId: targetCal.id || '',
-              colorId: state.selectedCreateColorId || ''
+              colorId: state.selectedCreateColorId || '',
+              reminderMinutes
             });
             await syncMonthData();
           }
@@ -2079,9 +2411,11 @@
               location,
               isAllDay,
               startDate: date,
-              endDate: date,
+              endDate,
               startTime,
               endTime,
+              isRecurring: recurrence !== 'none',
+              popupReminders: parsedDemoReminders,
               isBill,
               billAmount: amtMatch ? amtMatch[1] : null,
               gmailUrl: null
@@ -2091,6 +2425,7 @@
               action: 'createEvent',
               title,
               date,
+              endDate,
               isAllDay,
               startTime,
               endTime,
@@ -2098,7 +2433,10 @@
               description: notes,
               isBill,
               calendarId: targetCal.id || '',
-              colorId: state.selectedCreateColorId || ''
+              colorId: state.selectedCreateColorId || '',
+              recurrence,
+              recurrenceUntil,
+              reminderMinutes
             });
             await syncMonthData();
           }
@@ -2294,7 +2632,8 @@
       if (!data.ok) throw new Error(data.error || '驗證失敗');
 
       const taskMsg = data.tasksEnabled ? 'Tasks API 已啟用' : '⚠️ 尚未啟用 Tasks API';
-      el.connFeedback.textContent = `✅ 連線成功！時區：${data.timeZone}（${taskMsg}）`;
+      const verMsg = data.apiVersion ? ` · GAS v${data.apiVersion}` : ' · GAS 舊版（建議更新 Code.gs）';
+      el.connFeedback.textContent = `✅ 連線成功！時區：${data.timeZone}（${taskMsg}${verMsg}）`;
       el.connFeedback.className = 'helper-text ok';
     } catch (err) {
       el.connFeedback.textContent = '❌ 連線失敗：' + err.message;
@@ -2334,7 +2673,7 @@
           state.settings.weatherLon = item.longitude;
           updateWeatherLocLabel();
           el.cityResults.classList.add('hidden');
-          fetchWeather();
+          fetchWeather(true);
           showToast(`天氣地點已更新為 ${item.name}`);
         });
         el.cityResults.appendChild(btn);
@@ -2356,7 +2695,7 @@
         state.settings.weatherLat = pos.coords.latitude;
         state.settings.weatherLon = pos.coords.longitude;
         updateWeatherLocLabel();
-        fetchWeather();
+        fetchWeather(true);
         showToast('已更新為目前位置天氣');
       },
       () => {
@@ -2380,12 +2719,13 @@
     if (state.isDemoMode) {
       loadDemoData();
       renderAll();
+      updateGasUpgradeBanner();
       showToast('設定已儲存（示範模式）');
     } else {
       showToast('設定已儲存，正在同步 Google 資料…');
       await syncMonthData();
     }
-    fetchWeather();
+    fetchWeather(true);
   }
 
   /* ========================================================================
@@ -2410,43 +2750,142 @@
   }
 
   /* ========================================================================
+     Navigation & Keyboard Shortcut Helpers
+     ====================================================================== */
+
+  function navigateMonthBy(deltaMonths) {
+    state.viewMonth += deltaMonths;
+    while (state.viewMonth < 0) {
+      state.viewMonth += 12;
+      state.viewYear -= 1;
+    }
+    while (state.viewMonth > 11) {
+      state.viewMonth -= 12;
+      state.viewYear += 1;
+    }
+    if (!state.isDemoMode) {
+      applyCachedMonth(state.viewYear, state.viewMonth);
+    }
+    renderMonthlyCalendar();
+    renderAgenda();
+    syncMonthData({ silent: true });
+  }
+
+  function jumpToToday() {
+    const now = new Date();
+    const prevKey = getMonthKey(state.viewYear, state.viewMonth);
+    state.todayKey = toDateKey(now);
+    state.viewYear = now.getFullYear();
+    state.viewMonth = now.getMonth();
+    state.selectedDateKey = state.todayKey;
+    const nextKey = getMonthKey(state.viewYear, state.viewMonth);
+    if (!state.isDemoMode && prevKey !== nextKey) {
+      applyCachedMonth(state.viewYear, state.viewMonth);
+    }
+    renderMonthlyCalendar();
+    renderAgenda();
+    syncMonthData({ silent: true });
+  }
+
+  function moveSelectedDateBy(deltaDays) {
+    const base = parseDateKey(state.selectedDateKey);
+    const next = new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays);
+    const nextKey = toDateKey(next);
+    const crossedMonth = next.getFullYear() !== state.viewYear || next.getMonth() !== state.viewMonth;
+
+    state.selectedDateKey = nextKey;
+    if (crossedMonth) {
+      state.viewYear = next.getFullYear();
+      state.viewMonth = next.getMonth();
+      if (!state.isDemoMode) {
+        applyCachedMonth(state.viewYear, state.viewMonth);
+      }
+      renderMonthlyCalendar();
+      renderAgenda();
+      syncMonthData({ silent: true });
+    } else {
+      renderMonthlyCalendar();
+      renderAgenda();
+    }
+  }
+
+  function isTypingInField(target) {
+    if (!target) return false;
+    const tag = String(target.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+  }
+
+  function handleGlobalKeydown(e) {
+    if (e.key === 'Escape') {
+      if (!el.addModal.classList.contains('hidden')) {
+        el.addModal.classList.add('hidden');
+        return;
+      }
+      if (!el.settingsModal.classList.contains('hidden')) {
+        el.settingsModal.classList.add('hidden');
+        return;
+      }
+      if (!el.calendarFilterDrawer.classList.contains('hidden')) {
+        el.calendarFilterDrawer.classList.add('hidden');
+        el.toggleCalFilterBtn.setAttribute('aria-expanded', 'false');
+      }
+      return;
+    }
+
+    // 有彈窗開啟或正在輸入文字時，不攔截其他快捷鍵
+    if (
+      !el.addModal.classList.contains('hidden') ||
+      !el.settingsModal.classList.contains('hidden') ||
+      isTypingInField(e.target) ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    ) {
+      return;
+    }
+
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      moveSelectedDateBy(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      moveSelectedDateBy(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveSelectedDateBy(-7);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveSelectedDateBy(7);
+    } else if (e.key === 't' || e.key === 'T') {
+      e.preventDefault();
+      jumpToToday();
+    } else if (e.key === 'n' || e.key === 'N') {
+      e.preventDefault();
+      openAddModal('event');
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      fetchWeather(true);
+      syncMonthData(true);
+    } else if (e.key === '[') {
+      e.preventDefault();
+      navigateMonthBy(-1);
+    } else if (e.key === ']') {
+      e.preventDefault();
+      navigateMonthBy(1);
+    }
+  }
+
+  /* ========================================================================
      Event Listeners
      ====================================================================== */
 
   function bindEvents() {
-    el.prevMonthBtn.addEventListener('click', () => {
-      state.viewMonth -= 1;
-      if (state.viewMonth < 0) {
-        state.viewMonth = 11;
-        state.viewYear -= 1;
-      }
-      renderMonthlyCalendar();
-      syncMonthData();
-    });
-
-    el.nextMonthBtn.addEventListener('click', () => {
-      state.viewMonth += 1;
-      if (state.viewMonth > 11) {
-        state.viewMonth = 0;
-        state.viewYear += 1;
-      }
-      renderMonthlyCalendar();
-      syncMonthData();
-    });
-
-    el.todayBtn.addEventListener('click', () => {
-      const now = new Date();
-      state.todayKey = toDateKey(now);
-      state.viewYear = now.getFullYear();
-      state.viewMonth = now.getMonth();
-      state.selectedDateKey = state.todayKey;
-      renderMonthlyCalendar();
-      renderAgenda();
-      syncMonthData();
-    });
+    el.prevMonthBtn.addEventListener('click', () => navigateMonthBy(-1));
+    el.nextMonthBtn.addEventListener('click', () => navigateMonthBy(1));
+    el.todayBtn.addEventListener('click', jumpToToday);
 
     el.refreshBtn.addEventListener('click', () => {
-      fetchWeather();
+      fetchWeather(true);
       syncMonthData(true);
     });
 
@@ -2461,6 +2900,12 @@
     el.settingsBtn.addEventListener('click', openSettingsModal);
     el.weatherBar.addEventListener('click', openSettingsModal);
     el.openSetupFromBannerBtn.addEventListener('click', openSettingsModal);
+    if (el.dismissGasUpgradeBtn) {
+      el.dismissGasUpgradeBtn.addEventListener('click', () => {
+        state.gasUpgradeDismissed = true;
+        updateGasUpgradeBanner();
+      });
+    }
 
     // Filter pills
     el.filterPills.forEach((pill) => {
@@ -2517,6 +2962,19 @@
         updateAddModalFields();
       });
     });
+    el.itemDateInput.addEventListener('change', () => {
+      const newStart = el.itemDateInput.value;
+      const prevStart = el.itemDateInput.dataset.prevDate || '';
+      if (newStart) {
+        el.itemEndDateInput.min = newStart;
+        el.itemRecurrenceUntilInput.min = newStart;
+        if (!el.itemEndDateInput.value || el.itemEndDateInput.value < newStart || el.itemEndDateInput.value === prevStart) {
+          el.itemEndDateInput.value = newStart;
+        }
+        el.itemDateInput.dataset.prevDate = newStart;
+      }
+    });
+    el.itemRecurrenceSelect.addEventListener('change', updateAddModalFields);
     el.itemAllDayInput.addEventListener('change', updateAddModalFields);
     el.addItemForm.addEventListener('submit', handleAddFormSubmit);
 
@@ -2598,8 +3056,18 @@
       el.settingsModal.classList.add('hidden');
       loadDemoData();
       renderAll();
+      updateGasUpgradeBanner();
       showToast('已切換回預覽示範資料');
     });
+
+    // 全域鍵盤快捷鍵與背景靜默刷新
+    document.addEventListener('keydown', handleGlobalKeydown);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        maybeBackgroundRefresh();
+      }
+    });
+    window.addEventListener('focus', maybeBackgroundRefresh);
   }
 
   /* ========================================================================

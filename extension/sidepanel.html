@@ -84,6 +84,12 @@
       <button id="openSetupFromBannerBtn" class="demo-link-btn" type="button">綁定 Google 行事曆 →</button>
     </div>
 
+    <!-- GAS 後端版本過舊提醒條 -->
+    <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 v1.6，更新後可啟用跨日／重複／提醒</span>
+      <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
+    </div>
+
     <!-- 上半部：Monthly View 月曆視圖 -->
     <section class="calendar-section" aria-label="月曆視圖">
       <div id="weekdayRow" class="weekday-row"></div>
@@ -205,15 +211,20 @@
 
           <div class="field-row">
             <div class="field">
-              <label for="itemDateInput">日期</label>
+              <label id="itemDateLabel" for="itemDateInput">開始日期</label>
               <input id="itemDateInput" type="date" required />
             </div>
-            <div id="allDayField" class="field checkbox-field">
-              <label class="inline-check">
-                <input id="itemAllDayInput" type="checkbox" />
-                <span>全天事件</span>
-              </label>
+            <div id="endDateField" class="field">
+              <label for="itemEndDateInput">結束日期</label>
+              <input id="itemEndDateInput" type="date" />
             </div>
+          </div>
+
+          <div id="allDayField" class="field checkbox-inline-row">
+            <label class="inline-check">
+              <input id="itemAllDayInput" type="checkbox" />
+              <span>全天事件</span>
+            </label>
           </div>
 
           <div id="timeFields" class="field-row">
@@ -227,9 +238,41 @@
             </div>
           </div>
 
+          <div id="recurrenceReminderRow" class="field-row">
+            <div id="recurrenceField" class="field">
+              <label for="itemRecurrenceSelect">重複</label>
+              <select id="itemRecurrenceSelect">
+                <option value="none">不重複</option>
+                <option value="daily">每天</option>
+                <option value="weekly">每週</option>
+                <option value="monthly">每月</option>
+                <option value="yearly">每年</option>
+              </select>
+            </div>
+            <div id="reminderField" class="field">
+              <label for="itemReminderSelect">提醒</label>
+              <select id="itemReminderSelect">
+                <option value="default">日曆預設</option>
+                <option value="none">不提醒</option>
+                <option value="0">準時提醒</option>
+                <option value="10">10 分鐘前</option>
+                <option value="30">30 分鐘前</option>
+                <option value="60">1 小時前</option>
+                <option value="1440">1 天前</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="recurrenceUntilField" class="field hidden">
+            <label for="itemRecurrenceUntilInput">重複截止日（留空表示持續重複）</label>
+            <input id="itemRecurrenceUntilInput" type="date" />
+          </div>
+
+          <p id="recurringEditHint" class="helper-text hidden">🔁 此為重複行程的單筆實例，更新將套用至此日期。</p>
+
           <div id="locationField" class="field">
-            <label for="itemLocationInput">地點（選填）</label>
-            <input id="itemLocationInput" type="text" placeholder="會議室、地址或線上連結" />
+            <label for="itemLocationInput">地點或會議連結（選填）</label>
+            <input id="itemLocationInput" type="text" placeholder="會議室、地址或 Meet / Zoom 連結" />
           </div>
 
           <div id="calendarPickerField" class="field">
@@ -278,7 +321,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v1.5.0</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v1.6.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -357,6 +400,18 @@
               <option value="0">星期日（日 一 二 三 四 五 六）</option>
               <option value="1">星期一（一 二 三 四 五 六 日）</option>
             </select>
+          </div>
+
+          <div class="shortcut-cheatsheet" aria-label="鍵盤快捷鍵說明">
+            <span class="shortcut-title">鍵盤快捷鍵</span>
+            <div class="shortcut-chips">
+              <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 選日</span>
+              <span><kbd>T</kbd> 今天</span>
+              <span><kbd>N</kbd> 新增</span>
+              <span><kbd>[</kbd><kbd>]</kbd> 換月</span>
+              <span><kbd>R</kbd> 同步</span>
+              <span><kbd>Esc</kbd> 關閉</span>
+            </div>
           </div>
 
           <div class="modal-footer">

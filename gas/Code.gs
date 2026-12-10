@@ -17,6 +17,8 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
+const API_VERSION = '1.6.0';
+
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
   API_TOKEN: 'CHANGE_ME_TO_YOUR_SECRET_TOKEN',
@@ -54,7 +56,7 @@ const KNOWN_ISSUERS = [
   { pattern: /合作金庫|tcb/i, name: '合作金庫' },
   { pattern: /台灣電力|台電|電費/i, name: '台電電費' },
   { pattern: /臺北自來水|台北自來水|台灣自來水|水費/i, name: '自來水費' },
-  { pattern: /大台北瓦斯|欣欣天然氣|瓦斯費|天然氣/i, name: '天然氣費' },
+  { pattern: /大台北瓦斯|欣欣天然氣|瓦斯費|天然氣費/i, name: '天然氣費' },
   { pattern: /中華電信|cht\.com/i, name: '中華電信' },
   { pattern: /台灣大哥大|台哥大|taiwanmobile/i, name: '台灣大哥大' },
   { pattern: /遠傳電信|fetnet/i, name: '遠傳電信' },
@@ -81,6 +83,7 @@ function doGet(e) {
     if (action === 'ping') {
       return jsonResponse_({
         ok: true,
+        apiVersion: API_VERSION,
         email: Session.getActiveUser().getEmail() || 'authorized',
         timeZone: Session.getScriptTimeZone(),
         tasksEnabled: isTasksServiceEnabled_(),
@@ -100,6 +103,7 @@ function doGet(e) {
 
       return jsonResponse_({
         ok: true,
+        apiVersion: API_VERSION,
         timeZone: Session.getScriptTimeZone(),
         calendars: calPayload.calendars,
         events: calPayload.events,
@@ -302,6 +306,21 @@ function getCalendarEvents_(startStr, endStr) {
       const evColorId = ev.getColor() || '';
       const resolvedColor = resolveEventColorHex_(evColorId, effectiveCalColor, isBill);
 
+      let isRecurring = false;
+      try {
+        isRecurring = Boolean(ev.isRecurringEvent());
+      } catch (e) {}
+
+      let popupReminders = [];
+      try {
+        const rawRem = ev.getPopupReminders();
+        if (Array.isArray(rawRem)) {
+          popupReminders = rawRem.filter(function (m) {
+            return typeof m === 'number' && !isNaN(m) && m >= 0;
+          });
+        }
+      } catch (e) {}
+
       results.push({
         id: evId,
         calendarId: effectiveCalId,
@@ -320,6 +339,8 @@ function getCalendarEvents_(startStr, endStr) {
         endTime: isAllDay ? null : Utilities.formatDate(endTime, tz, 'HH:mm'),
         startIso: startTime.toISOString(),
         endIso: endTime.toISOString(),
+        isRecurring: isRecurring,
+        popupReminders: popupReminders,
         isBill: isBill,
         isBirthday: isBirthday,
         billAmount: amountMatch ? amountMatch[1] : null,
@@ -395,11 +416,70 @@ function resolveEventColorHex_(eventColorId, calendarHex, isBill) {
   return calendarHex || '#2563eb';
 }
 
+function buildEventRecurrence_(recurrence, recurrenceUntil) {
+  const mode = String(recurrence || 'none').toLowerCase();
+  if (!mode || mode === 'none') return null;
+
+  const rec = CalendarApp.newRecurrence();
+  let rule = null;
+  if (mode === 'daily') {
+    rule = rec.addDailyRule();
+  } else if (mode === 'weekly') {
+    rule = rec.addWeeklyRule();
+  } else if (mode === 'monthly') {
+    rule = rec.addMonthlyRule();
+  } else if (mode === 'yearly') {
+    rule = rec.addYearlyRule();
+  } else {
+    return null;
+  }
+
+  if (recurrenceUntil && /^\d{4}-\d{2}-\d{2}$/.test(String(recurrenceUntil).trim())) {
+    const untilDt = parseLocalDate_(String(recurrenceUntil).trim());
+    untilDt.setHours(23, 59, 59, 999);
+    rule.until(untilDt);
+  }
+  return rec;
+}
+
+function applyEventReminder_(ev, reminderMinutes, isUpdate) {
+  if (reminderMinutes === undefined || reminderMinutes === null) return;
+  const raw = String(reminderMinutes).trim();
+  if (raw === '' || raw === 'default') {
+    if (isUpdate) {
+      try {
+        if (typeof ev.resetRemindersToDefault === 'function') {
+          ev.resetRemindersToDefault();
+        }
+      } catch (e) {}
+    }
+    return;
+  }
+  if (raw === 'none') {
+    try {
+      ev.removeAllReminders();
+    } catch (e) {}
+    return;
+  }
+  const mins = Number(raw);
+  if (!isNaN(mins) && mins >= 0) {
+    try {
+      ev.removeAllReminders();
+      ev.addPopupReminder(Math.round(mins));
+    } catch (e) {}
+  }
+}
+
 function createCalendarEvent_(payload) {
   const title = String(payload.title || '').trim();
   const dateStr = String(payload.date || '').trim();
   if (!title || !dateStr) {
     throw new Error('請填寫行程標題與日期');
+  }
+
+  let endDateStr = String(payload.endDate || dateStr).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endDateStr) || endDateStr < dateStr) {
+    endDateStr = dateStr;
   }
 
   const isBill = Boolean(payload.isBill);
@@ -424,19 +504,41 @@ function createCalendarEvent_(payload) {
     location: payload.location || ''
   };
 
+  const isAllDay = Boolean(payload.isAllDay || !payload.startTime);
+  const isMultiDay = endDateStr > dateStr;
+  const recRule = buildEventRecurrence_(payload.recurrence, payload.recurrenceUntil);
+
   let ev;
-  if (payload.isAllDay || !payload.startTime) {
-    const day = parseLocalDate_(dateStr);
-    ev = cal.createAllDayEvent(finalTitle, day, options);
+  if (isAllDay) {
+    const startDay = parseLocalDate_(dateStr);
+    const exclusiveEnd = parseLocalDate_(endDateStr);
+    exclusiveEnd.setDate(exclusiveEnd.getDate() + 1);
+
+    if (recRule) {
+      if (isMultiDay) {
+        // CalendarApp 的 createAllDayEventSeries 僅支援單日，跨日重複改用整日時間區間序列
+        ev = cal.createEventSeries(finalTitle, startDay, exclusiveEnd, recRule, options);
+      } else {
+        ev = cal.createAllDayEventSeries(finalTitle, startDay, recRule, options);
+      }
+    } else if (isMultiDay) {
+      ev = cal.createAllDayEvent(finalTitle, startDay, exclusiveEnd, options);
+    } else {
+      ev = cal.createAllDayEvent(finalTitle, startDay, options);
+    }
   } else {
     const startDt = parseLocalDateTime_(dateStr, payload.startTime);
     const endDt = payload.endTime
-      ? parseLocalDateTime_(dateStr, payload.endTime)
+      ? parseLocalDateTime_(endDateStr, payload.endTime)
       : new Date(startDt.getTime() + 60 * 60 * 1000);
     if (endDt <= startDt) {
       endDt.setTime(startDt.getTime() + 60 * 60 * 1000);
     }
-    ev = cal.createEvent(finalTitle, startDt, endDt, options);
+    if (recRule) {
+      ev = cal.createEventSeries(finalTitle, startDt, endDt, recRule, options);
+    } else {
+      ev = cal.createEvent(finalTitle, startDt, endDt, options);
+    }
   }
 
   if (payload.colorId && GOOGLE_EVENT_COLOR_MAP[String(payload.colorId)]) {
@@ -445,10 +547,13 @@ function createCalendarEvent_(payload) {
     ev.setColor(CalendarApp.EventColor.RED);
   }
 
+  applyEventReminder_(ev, payload.reminderMinutes, false);
+
   return {
     id: ev.getId(),
     title: ev.getTitle(),
     startDate: dateStr,
+    endDate: endDateStr,
     calendarId: cal.getId(),
     calendarName: cal.getName()
   };
@@ -502,6 +607,11 @@ function updateCalendarEvent_(payload) {
     throw new Error('請填寫行程標題與日期');
   }
 
+  let endDateStr = String(payload.endDate || dateStr).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endDateStr) || endDateStr < dateStr) {
+    endDateStr = dateStr;
+  }
+
   const origCalId = payload.originalCalendarId || payload.calendarId || '';
   const targetCalId = payload.calendarId || origCalId;
   const found = findCalendarEventInstance_(origCalId, payload.eventId, payload.originalStartIso);
@@ -518,6 +628,7 @@ function updateCalendarEvent_(payload) {
     const created = createCalendarEvent_({
       title: finalTitle,
       date: dateStr,
+      endDate: endDateStr,
       isAllDay: payload.isAllDay,
       startTime: payload.startTime,
       endTime: payload.endTime,
@@ -525,7 +636,8 @@ function updateCalendarEvent_(payload) {
       description: payload.description || '',
       isBill: isBill,
       calendarId: targetCalId,
-      colorId: payload.colorId || ''
+      colorId: payload.colorId || '',
+      reminderMinutes: payload.reminderMinutes
     });
     ev.deleteEvent();
     return created;
@@ -537,12 +649,18 @@ function updateCalendarEvent_(payload) {
   ev.setLocation(payload.location || '');
 
   if (payload.isAllDay || !payload.startTime) {
-    const day = parseLocalDate_(dateStr);
-    ev.setAllDayDate(day);
+    const startDay = parseLocalDate_(dateStr);
+    if (endDateStr > dateStr) {
+      const exclusiveEnd = parseLocalDate_(endDateStr);
+      exclusiveEnd.setDate(exclusiveEnd.getDate() + 1);
+      ev.setAllDayDates(startDay, exclusiveEnd);
+    } else {
+      ev.setAllDayDate(startDay);
+    }
   } else {
     const startDt = parseLocalDateTime_(dateStr, payload.startTime);
     const endDt = payload.endTime
-      ? parseLocalDateTime_(dateStr, payload.endTime)
+      ? parseLocalDateTime_(endDateStr, payload.endTime)
       : new Date(startDt.getTime() + 60 * 60 * 1000);
     if (endDt <= startDt) {
       endDt.setTime(startDt.getTime() + 60 * 60 * 1000);
@@ -558,10 +676,13 @@ function updateCalendarEvent_(payload) {
     } catch (e) {}
   }
 
+  applyEventReminder_(ev, payload.reminderMinutes, true);
+
   return {
     id: ev.getId(),
     title: ev.getTitle(),
     startDate: dateStr,
+    endDate: endDateStr,
     calendarId: srcCal.getId(),
     calendarName: srcCal.getName()
   };

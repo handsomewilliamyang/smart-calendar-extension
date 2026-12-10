@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Smart Calendar 側邊月曆",
   "short_name": "SmartCal",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "整合 Google 行事曆、Gmail 自動繳費提醒、Google Tasks 待辦與今日天氣的 Chrome 側邊欄月曆。",
   "permissions": [
     "sidePanel",
