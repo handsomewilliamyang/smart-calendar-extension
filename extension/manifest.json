@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Smart Calendar 側邊月曆",
+  "name": "Smart Calendar 智慧月曆",
   "short_name": "SmartCal",
-  "version": "1.6.0",
-  "description": "整合 Google 行事曆、Gmail 自動繳費提醒、Google Tasks 待辦與今日天氣的 Chrome 側邊欄月曆。",
+  "version": "1.7.0",
+  "description": "點擊工具列圖示直接彈出！整合 Google 行事曆、Gmail 自動繳費提醒、Google Tasks 待辦與今日天氣的 Chrome 智慧月曆。",
   "permissions": [
     "sidePanel",
-    "storage"
+    "storage",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://script.google.com/*",
@@ -18,7 +19,8 @@
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "開啟 Smart Calendar 側邊月曆",
+    "default_title": "開啟 Smart Calendar 智慧月曆",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

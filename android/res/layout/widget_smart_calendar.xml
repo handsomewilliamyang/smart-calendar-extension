@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widgetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- 頂部標題列：日期 + 天氣膠囊 + 刷新 + 快速新增 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/widgetHeaderLeft"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widgetStatusDot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="5dp"
+                    android:text="●"
+                    android:textColor="#22C55E"
+                    android:textSize="9sp" />
+
+                <TextView
+                    android:id="@+id/widgetDateTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Smart Calendar"
+                    android:textColor="#F4F6FA"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widgetSummarySub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="點擊開啟智慧月曆"
+                android:textColor="#9AA4B2"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widgetWeatherPill"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_pill_bg"
+            android:gravity="center"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:text="☀️ --°"
+            android:textColor="#E5E9F0"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widgetRefreshBtn"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_pill_bg"
+            android:gravity="center"
+            android:text="↻"
+            android:textColor="#D8DEE9"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widgetAddBtn"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_today_bg"
+            android:gravity="center"
+            android:text="+"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 本週 7 天迷你月曆條 -->
+    <LinearLayout
+        android:id="@+id/widgetWeekStrip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/widget_card_bg"
+        android:orientation="horizontal"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp">
+
+        <!-- Day 0 -->
+        <LinearLayout
+            android:id="@+id/dayCol0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/dayDow0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="日" android:textColor="#9AA4B2" android:textSize="10sp" />
+            <TextView android:id="@+id/dayNum0" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginTop="2dp" android:gravity="center" android:text="1" android:textColor="#F4F6FA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dayDot0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="•" android:textColor="#3B82F6" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Day 1 -->
+        <LinearLayout
+            android:id="@+id/dayCol1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/dayDow1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="一" android:textColor="#9AA4B2" android:textSize="10sp" />
+            <TextView android:id="@+id/dayNum1" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginTop="2dp" android:gravity="center" android:text="2" android:textColor="#F4F6FA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dayDot1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="•" android:textColor="#3B82F6" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Day 2 -->
+        <LinearLayout
+            android:id="@+id/dayCol2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/dayDow2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="二" android:textColor="#9AA4B2" android:textSize="10sp" />
+            <TextView android:id="@+id/dayNum2" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginTop="2dp" android:gravity="center" android:text="3" android:textColor="#F4F6FA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dayDot2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="•" android:textColor="#3B82F6" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Day 3 -->
+        <LinearLayout
+            android:id="@+id/dayCol3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/dayDow3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="三" android:textColor="#9AA4B2" android:textSize="10sp" />
+            <TextView android:id="@+id/dayNum3" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginTop="2dp" android:gravity="center" android:text="4" android:textColor="#F4F6FA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dayDot3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="•" android:textColor="#3B82F6" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Day 4 -->
+        <LinearLayout
+            android:id="@+id/dayCol4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/dayDow4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="四" android:textColor="#9AA4B2" android:textSize="10sp" />
+            <TextView android:id="@+id/dayNum4" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginTop="2dp" android:gravity="center" android:text="5" android:textColor="#F4F6FA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dayDot4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="•" android:textColor="#3B82F6" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Day 5 -->
+        <LinearLayout
+            android:id="@+id/dayCol5"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/dayDow5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="五" android:textColor="#9AA4B2" android:textSize="10sp" />
+            <TextView android:id="@+id/dayNum5" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginTop="2dp" android:gravity="center" android:text="6" android:textColor="#F4F6FA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dayDot5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="•" android:textColor="#3B82F6" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Day 6 -->
+        <LinearLayout
+            android:id="@+id/dayCol6"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/dayDow6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="六" android:textColor="#9AA4B2" android:textSize="10sp" />
+            <TextView android:id="@+id/dayNum6" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginTop="2dp" android:gravity="center" android:text="7" android:textColor="#F4F6FA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dayDot6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="•" android:textColor="#3B82F6" android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 下方可捲動行程 / 繳費 / 待辦清單 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/widgetAgendaList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@android:color/transparent"
+            android:dividerHeight="6dp"
+            android:scrollbars="none" />
+
+        <TextView
+            android:id="@+id/widgetEmptyView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/widget_card_bg"
+            android:gravity="center"
+            android:padding="14dp"
+            android:text="近 7 天沒有排程\n點右上角「+」快速新增，或點此開啟月曆"
+            android:textColor="#9AA4B2"
+            android:textSize="12sp" />
+    </FrameLayout>
+</LinearLayout>

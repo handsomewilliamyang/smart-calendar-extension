@@ -1,17 +1,32 @@
-// 點擊工具列圖示時自動開啟 / 關閉 Chrome Side Panel
-chrome.runtime.onInstalled.addListener(() => {
+function configureBehavior() {
+  // 點擊工具列圖示直接彈出浮動視窗（不擠壓網頁）
   if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
     chrome.sidePanel
-      .setPanelBehavior({ openPanelOnActionClick: true })
+      .setPanelBehavior({ openPanelOnActionClick: false })
       .catch((err) => console.error('setPanelBehavior failed:', err));
   }
-});
 
-// 瀏覽器重新啟動時確保行為維持生效
-chrome.runtime.onStartup.addListener(() => {
-  if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
-    chrome.sidePanel
-      .setPanelBehavior({ openPanelOnActionClick: true })
-      .catch((err) => console.error('setPanelBehavior failed:', err));
+  // 右鍵工具列圖示保留「在側邊欄開啟」選項
+  if (chrome.contextMenus) {
+    chrome.contextMenus.removeAll(() => {
+      chrome.contextMenus.create({
+        id: 'smartcal-open-sidepanel',
+        title: '改在側邊欄開啟 Smart Calendar',
+        contexts: ['action']
+      });
+    });
   }
-});
+}
+
+chrome.runtime.onInstalled.addListener(configureBehavior);
+chrome.runtime.onStartup.addListener(configureBehavior);
+
+if (chrome.contextMenus) {
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === 'smartcal-open-sidepanel' && tab && tab.windowId !== undefined) {
+      if (chrome.sidePanel && chrome.sidePanel.open) {
+        chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+      }
+    }
+  });
+}

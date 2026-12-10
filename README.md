@@ -1,16 +1,14 @@
-# Smart Calendar 側邊月曆（Chrome Extension + GitHub Pages + GAS）
+# Smart Calendar 智慧月曆（Chrome Popup + Android App & 桌面小工具 + GAS）
 
-專為 Chrome Side Panel（側邊欄）設計的個人智慧月曆（目前版本 **`v1.6.0`**）：
+跨桌機與手機的個人智慧月曆（目前版本 **`v1.7.0`**）：
 
-- **上方 Monthly View 月曆視圖 + 下方當日詳細行程**（月曆常駐上方，下方行程獨立捲動，圓點直接使用 Google 日曆原色）
-- **⚡ 秒開體驗 + 背景靜默同步**（本機多月快取與天氣快取，開啟側邊欄與切換月份零等待，切回視窗自動背景刷新）
-- **📅 完整 Google 行事曆讀寫**（支援多日曆自由顯示/自訂配色、**跨日行程**、**重複行程**、**提醒時間**、單筆行程編輯/刪除，以及右上角一鍵開啟 Google 日曆）
-- **🔗 會議連結一鍵加入 + 鍵盤快捷鍵**（自動辨識 Google Meet / Zoom / Teams / Webex / LINE 會議連結並顯示「加入會議」按鈕）
-- **💳 Gmail 自動抓繳費日**（GAS 每日定時掃描台灣銀行信用卡、水電、電信、稅費帳單信件，解析西元／民國繳費截止日與金額並自動填入 Google Calendar，內建防重複）
-- **✅ Google Tasks 雙向同步**（顯示當日待辦、支援打勾完成、快速新增、刪除，以及逾期／無期限待辦摺疊區）
-- **🌤️ 今日天氣與未來 7 天預報**（串接免費免金鑰 Open-Meteo，支援台灣及全球城市與 GPS 定位）
-- **🟡 專屬假期管理**（內建 2026–2027 台灣國定假日與補假，支援新增特休／生日、刪除與還原）
-- **免 OAuth 7 天過期**（採 Google Apps Script Web App 後端 + 自訂 `API_TOKEN` 保護）
+- **🪟 Chrome 一鍵彈出浮動視窗（Popup 模式）**：點工具列圖示直接跳出 `400×600` 浮動視窗、不擠壓網頁排版（右鍵圖示仍可隨時切回側邊欄）
+- **📱 Android 原生 App + 桌面小工具（Home Screen Widget）**：App 內建雲端自動更新畫面，桌面小工具採深色圓角卡片設計，直接顯示**今日日期、即時天氣、本週 7 天迷你條、今日／近 7 天可捲動行程與繳費／Tasks 清單**，並附「`+` 快速新增」與「`↻` 立即刷新」按鈕
+- **⚡ 秒開體驗 + 背景靜默同步**（本機多月快取與天氣快取，開啟與切換月份零等待，切回視窗自動背景刷新）
+- **📅 完整 Google 行事曆讀寫**（多日曆顯示/自訂配色、**跨日行程**、**重複行程**、**提醒時間**、單筆編輯/刪除、一鍵開 Google 日曆）
+- **🔗 會議連結一鍵加入 + 鍵盤快捷鍵**（自動辨識 Google Meet / Zoom / Teams / Webex / LINE 會議連結）
+- **💳 Gmail 自動抓繳費日**（GAS 每日定時掃描台灣銀行信用卡、水電、電信、稅費帳單信件，解析西元／民國繳費截止日與金額並自動寫入日曆）
+- **✅ Google Tasks 雙向同步** + **🌤️ 即時天氣預報** + **🟡 台灣國定假日／專屬假期管理**
 
 ---
 
@@ -18,27 +16,12 @@
 
 ```text
 smart-calendar-extension/
-├── shell-extension/    # 【推薦】自動更新版 Chrome 側邊欄外殼（裝一次永久自動更新）
-│   ├── manifest.json
-│   ├── background.js
-│   ├── sidepanel.html
-│   ├── shell.js        # 載入 GitHub Pages 並安全橋接 chrome.storage.local
-│   └── icons/
-├── docs/               # GitHub Pages 線上發佈目錄（由 extension/ 自動同步產生）
-│   ├── index.html
-│   ├── sidepanel.css
-│   ├── sidepanel.js
-│   ├── .nojekyll
-│   └── icons/
+├── shell-extension/    # 【推薦】Chrome 自動更新版外殼（點擊直接彈出 Popup，自動同步 GitHub Pages）
+├── docs/               # GitHub Pages 線上發佈目錄（Chrome 與 Android App 共用自動更新來源）
 ├── extension/          # 獨立離線版 Chrome 擴充功能（同時為前端程式碼主來源）
-│   ├── manifest.json
-│   ├── background.js
-│   ├── sidepanel.html
-│   ├── sidepanel.css
-│   ├── sidepanel.js
-│   └── icons/
+├── android/            # 原生 Android App + 桌面小工具原始碼與一鍵編譯腳本 (build-apk.sh)
 ├── gas/
-│   └── Code.gs         # 貼到 Google Apps Script 的後端程式（含 API 版本檢查）
+│   └── Code.gs         # Google Apps Script 後端程式
 ├── scripts/
 │   └── sync-docs.mjs   # 一鍵同步 extension/ → docs/ 並驗證所有 JS/GAS 語法
 └── README.md
@@ -54,45 +37,43 @@ smart-calendar-extension/
 2. 將 `gas/Code.gs` 的完整程式碼複製貼上並取代預設內容。
 3. 修改 `CONFIG.API_TOKEN` 為你自己想的專屬密鑰（例如 `'my-smart-cal-2026'`），按 `Ctrl+S` 儲存。
 4. **啟用 Google Tasks 服務**：
-   - 點擊左側欄 **「服務」旁的 `+` 號**。
-   - 選擇 **Google Tasks API**，識別碼維持預設 `Tasks`，點擊 **「新增」**。
+   - 點擊左側欄 **「服務」旁的 `+` 號** → 選擇 **Google Tasks API**（識別碼維持預設 `Tasks`）→ **「新增」**。
 5. **設定每日自動掃描 Gmail 帳單（並完成第一次權限授權）**：
-   - 在上方函式下拉選單選擇 `setupDailyTrigger`，點擊 **「執行」**。
-   - 出現授權視窗時點「審查權限」→ 選擇你的 Google 帳號 →「進階」→「前往 SmartCalendar（不安全）」→「允許」。
-   - （選用）你也可以立刻選擇 `testScanBills` 並點擊「執行」，在下方執行紀錄確認是否成功掃到近 30 天的帳單！
+   - 在上方函式下拉選單選擇 `setupDailyTrigger` → 點擊 **「執行」** 並完成授權。
 6. **部署為 Web App**：
-   - 點擊右上角 **「部署」→「新增部署作業」**。
-   - 類型選擇 **「網頁應用程式」**。
-   - **執行身分**：`我`（你的 Google 帳號）。
-   - **誰可以存取**：`所有人`（安心：程式碼內已強制驗證你的 `API_TOKEN`，沒有密鑰無法讀取或寫入任何資料）。
-   - 點擊 **「部署」**，複製產生的 **網頁應用程式網址**（格式為 `https://script.google.com/macros/s/.../exec`）。
+   - 右上角 **「部署」→「新增部署作業」** → 類型選 **「網頁應用程式」** → 執行身分選 `我`、誰可以存取選 `所有人` → **「部署」**，複製產生的 **網頁應用程式網址**。
 
-> **日後升級 `gas/Code.gs` 的方式**：貼上新版程式碼（記得保留你的 `API_TOKEN`）→ 點右上角 **「部署」→「管理部署作業」** → 點編輯（鉛筆）→ 版本選擇 **「建立新版本」** → **「部署」**。Web App 網址會維持不變，插件設定不需要重貼！
+> **日後升級 `gas/Code.gs`**：貼上新版程式碼（保留原本的 `API_TOKEN`）→ **「部署」→「管理部署作業」→ 鉛筆編輯 → 版本選「建立新版本」→「部署」**（網址不變）。
 
 ---
 
-### 第二步：在 Chrome 安裝側邊欄插件（兩種方式擇一）
+### 第二步：安裝 Chrome 擴充功能（點一下直接跳出）
 
 #### 方式 A：自動更新版（推薦）
-1. 確認本 Repo 已開啟 GitHub Pages（Settings → Pages → Branch: `main` / Folder: `/docs`）。
-2. 在 Chrome 網址列開啟 `chrome://extensions/`，打開右上角 **「開發人員模式」**。
-3. 點擊左上角 **「載入未封裝項目」**，選擇 **`shell-extension/`** 資料夾。
-4. 將 **Smart Calendar 側邊月曆（自動更新版）** 釘選到工具列。
-   - ℹ️ 擴充功能管理頁面會固定顯示外殼版本 `1.4.0`，這是正常的；實際月曆版本請點側邊欄右上角 ⚙️ **設定** 標題查看。日後只要推送到 `main`，重新開關側邊欄即自動升級！
+1. 下載 GitHub Releases 的 `shell-extension-v1.7.0.zip` 並解壓（或直接使用本 Repo 的 `shell-extension/` 資料夾）。
+2. 在 Chrome 開啟 `chrome://extensions/` → 開啟右上角 **「開發人員模式」** → 點 **「載入未封裝項目」** 選擇 `shell-extension/`（若先前已裝過舊版外殼，直接覆蓋資料夾並在擴充功能卡片上點 **重新載入 ↻** 即可保留所有設定！）。
+3. **點一下工具列圖示**即會直接彈出浮動視窗；若偶爾想用側邊欄，**右鍵點擊圖示**即可選擇「改在側邊欄開啟」。
 
 #### 方式 B：傳統離線版
-- 在 `chrome://extensions/` 點 **「載入未封裝項目」**，改選 **`extension/`** 資料夾（每次更新需手動重新載入）。
+- 在 `chrome://extensions/` 改載入 **`extension/`** 資料夾。
 
 ---
 
-### 第三步：連線啟用
+### 第三步：安裝 Android App 與桌面小工具
 
-1. 點擊工具列上的 **Smart Calendar 圖示**，右側即會展開 Side Panel（初次開啟會先顯示示範資料）。
-2. 點擊右上角 **⚙️ 齒輪（設定）**：
-   - 貼上第一步取得的 **Web App 網址** 與你設定的 **API Token**。
-   - 點擊 **「測試連線」** 確認顯示綠色成功訊息（包含時區、Tasks API 與 GAS 版本號）。
-   - 可順便搜尋設定你的天氣城市（預設為台北）或使用 GPS。
-   - 點擊 **「儲存設定」** 即完成同步！
+1. 用 Android 手機前往本專案 **GitHub Releases** 下載 **`SmartCalendar-v1.7.0.apk`** 並安裝（若系統提示允許安裝未知來源應用程式，請點允許）。
+2. 開啟 **Smart Calendar App** → 點右上角 **⚙️ 設定**，貼上你的 GAS Web App 網址與 API Token（並可設定天氣城市）→ 儲存。
+3. 回到手機桌面：**長按桌面空白處 →「小工具（Widgets）」→ 找到「Smart Calendar 智慧月曆」**拖曳到桌面即可！
+   - 支援自由縮放大小（推薦 `4×3` 或 `4×4`）。
+   - App 內與桌面小工具共用設定與快取：修改行程後桌面立即同步，點小工具任一天可直達該日、點 `+` 可直接新增行程、點 `↻` 可手動刷新。
+   - 若要自行從原始碼重新編譯 APK：`./android/build-apk.sh`。
+
+---
+
+### 第四步：連線啟用
+
+1. 開啟 Chrome 浮動視窗或 Android App，點右上角 **⚙️ 齒輪（設定）**：
+   - 貼上 **Web App 網址** 與 **API Token** → 點 **「測試連線」** 確認成功 → 點 **「儲存設定」** 即完成！
 
 ---
 

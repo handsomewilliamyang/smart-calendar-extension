@@ -1,18 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "Smart Calendar 側邊月曆（自動更新版）",
+  "name": "Smart Calendar 智慧月曆（自動更新版）",
   "short_name": "SmartCal",
-  "version": "1.4.0",
-  "description": "免手動覆蓋！透過 GitHub Pages 自動更新的 Smart Calendar Chrome 側邊欄月曆外殼。",
+  "version": "1.7.0",
+  "description": "免手動覆蓋！點擊工具列圖示直接彈出，透過 GitHub Pages 自動更新的 Smart Calendar 智慧月曆。",
   "permissions": [
     "sidePanel",
-    "storage"
+    "storage",
+    "contextMenus"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "開啟 Smart Calendar 側邊月曆",
+    "default_title": "開啟 Smart Calendar 智慧月曆",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

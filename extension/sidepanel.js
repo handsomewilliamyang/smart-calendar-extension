@@ -306,6 +306,16 @@
   }
 
   async function storageGet(key) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.storageGet === 'function') {
+      try {
+        const raw = window.AndroidBridge.storageGet(key);
+        if (raw && typeof raw === 'string') {
+          return JSON.parse(raw);
+        }
+      } catch {
+        // fallback to localStorage
+      }
+    }
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       return new Promise((resolve) => {
         chrome.storage.local.get([key], (res) => resolve(res ? res[key] : undefined));
@@ -326,6 +336,13 @@
   }
 
   async function storageSet(key, value) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.storageSet === 'function') {
+      try {
+        window.AndroidBridge.storageSet(key, JSON.stringify(value));
+      } catch {
+        // ignore bridge write error
+      }
+    }
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       return new Promise((resolve) => {
         chrome.storage.local.set({ [key]: value }, resolve);
@@ -422,8 +439,35 @@
     }
     state.isDemoMode = !isConfigured();
 
+    // 支援 Android 桌面小工具深層連結 (?date=YYYY-MM-DD / ?action=add)
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramDate = urlParams.get('date');
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
+      const d = parseDateKey(paramDate);
+      state.selectedDateKey = paramDate;
+      state.viewYear = d.getFullYear();
+      state.viewMonth = d.getMonth();
+    }
+
     applyTheme(state.settings.theme);
     bindEvents();
+
+    // 供 Android WebView onNewIntent 即時呼叫
+    window.smartCalOpenAdd = (type = 'event') => openAddModal(type);
+    window.smartCalSelectDate = (dateKey) => {
+      if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+      const d = parseDateKey(dateKey);
+      const crossed = d.getFullYear() !== state.viewYear || d.getMonth() !== state.viewMonth;
+      state.selectedDateKey = dateKey;
+      state.viewYear = d.getFullYear();
+      state.viewMonth = d.getMonth();
+      if (crossed && !state.isDemoMode) {
+        applyCachedMonth(state.viewYear, state.viewMonth);
+      }
+      renderMonthlyCalendar();
+      renderAgenda();
+      if (crossed) syncMonthData({ silent: true });
+    };
 
     // 優先秒開快取天氣（地點相符即刻顯示）
     if (
@@ -460,6 +504,10 @@
     } else {
       loadDemoData();
       renderAll();
+    }
+
+    if (urlParams.get('action') === 'add') {
+      openAddModal('event');
     }
 
     fetchWeather(false);
@@ -2737,6 +2785,11 @@
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     el.themeIconSun.classList.toggle('hidden', !isDark);
     el.themeIconMoon.classList.toggle('hidden', isDark);
+    if (window.AndroidBridge && typeof window.AndroidBridge.setTheme === 'function') {
+      try {
+        window.AndroidBridge.setTheme(isDark ? 'dark' : 'light');
+      } catch {}
+    }
   }
 
   let toastTimer = null;

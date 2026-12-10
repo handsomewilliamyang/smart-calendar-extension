@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smart Calendar</string>
+    <string name="widget_name">Smart Calendar 智慧月曆</string>
+    <string name="widget_desc">顯示今日天氣、本週月曆、Google 行事曆、Gmail 繳費日與 Google Tasks 待辦</string>
+</resources>
