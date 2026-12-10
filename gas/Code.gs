@@ -135,6 +135,16 @@ function doPost(e) {
       return jsonResponse_({ ok: true, event: created });
     }
 
+    if (action === 'updateEvent') {
+      const updated = updateCalendarEvent_(body);
+      return jsonResponse_({ ok: true, event: updated });
+    }
+
+    if (action === 'deleteEvent') {
+      deleteCalendarEvent_(body);
+      return jsonResponse_({ ok: true });
+    }
+
     if (action === 'createTask') {
       const created = createGoogleTask_(body);
       return jsonResponse_({ ok: true, task: created });
@@ -289,14 +299,17 @@ function getCalendarEvents_(startStr, endStr) {
       }
 
       // 優先採用單一事件自訂顏色，否則沿用所屬日曆的原始顏色
-      const resolvedColor = resolveEventColorHex_(ev.getColor(), effectiveCalColor, isBill);
+      const evColorId = ev.getColor() || '';
+      const resolvedColor = resolveEventColorHex_(evColorId, effectiveCalColor, isBill);
 
       results.push({
         id: evId,
         calendarId: effectiveCalId,
+        sourceCalendarId: calId,
         calendarName: effectiveCalName,
         color: resolvedColor,
         calendarColor: effectiveCalColor,
+        eventColorId: evColorId,
         title: title,
         description: desc,
         location: location,
@@ -439,6 +452,125 @@ function createCalendarEvent_(payload) {
     calendarId: cal.getId(),
     calendarName: cal.getName()
   };
+}
+
+function findCalendarEventInstance_(calendarId, eventId, originalStartIso) {
+  if (!eventId) {
+    throw new Error('缺少 eventId');
+  }
+  const cal = calendarId
+    ? CalendarApp.getCalendarById(String(calendarId))
+    : CalendarApp.getDefaultCalendar();
+  if (!cal) {
+    throw new Error('找不到原始日曆，可能為唯讀或已移除');
+  }
+
+  // 若有提供原始開始時間，先在前後 36 小時內精準尋找該次實例（支援重複性事件單筆修改）
+  if (originalStartIso) {
+    const targetMs = new Date(originalStartIso).getTime();
+    if (!isNaN(targetMs)) {
+      const winStart = new Date(targetMs - 36 * 60 * 60 * 1000);
+      const winEnd = new Date(targetMs + 36 * 60 * 60 * 1000);
+      const list = cal.getEvents(winStart, winEnd);
+      let best = null;
+      let bestDiff = Infinity;
+      list.forEach(function (ev) {
+        if (ev.getId() === eventId) {
+          const diff = Math.abs(ev.getStartTime().getTime() - targetMs);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            best = ev;
+          }
+        }
+      });
+      if (best) return { cal: cal, ev: best };
+    }
+  }
+
+  // 後備方式：直接依 ID 取得
+  const direct = cal.getEventById(String(eventId));
+  if (!direct) {
+    throw new Error('在 Google 日曆中找不到此行程（可能已被刪除或無編輯權限）');
+  }
+  return { cal: cal, ev: direct };
+}
+
+function updateCalendarEvent_(payload) {
+  const title = String(payload.title || '').trim();
+  const dateStr = String(payload.date || '').trim();
+  if (!title || !dateStr) {
+    throw new Error('請填寫行程標題與日期');
+  }
+
+  const origCalId = payload.originalCalendarId || payload.calendarId || '';
+  const targetCalId = payload.calendarId || origCalId;
+  const found = findCalendarEventInstance_(origCalId, payload.eventId, payload.originalStartIso);
+  const srcCal = found.cal;
+  const ev = found.ev;
+
+  const isBill = Boolean(payload.isBill);
+  const finalTitle = isBill && title.indexOf('[繳費]') === -1
+    ? CONFIG.BILL_TITLE_PREFIX + title
+    : title;
+
+  // 若使用者把行程移到「不同的日曆」，改在新日曆建立並刪除原本的
+  if (targetCalId && targetCalId !== srcCal.getId()) {
+    const created = createCalendarEvent_({
+      title: finalTitle,
+      date: dateStr,
+      isAllDay: payload.isAllDay,
+      startTime: payload.startTime,
+      endTime: payload.endTime,
+      location: payload.location || '',
+      description: payload.description || '',
+      isBill: isBill,
+      calendarId: targetCalId,
+      colorId: payload.colorId || ''
+    });
+    ev.deleteEvent();
+    return created;
+  }
+
+  // 在原日曆內直接更新
+  ev.setTitle(finalTitle);
+  ev.setDescription(payload.description || '');
+  ev.setLocation(payload.location || '');
+
+  if (payload.isAllDay || !payload.startTime) {
+    const day = parseLocalDate_(dateStr);
+    ev.setAllDayDate(day);
+  } else {
+    const startDt = parseLocalDateTime_(dateStr, payload.startTime);
+    const endDt = payload.endTime
+      ? parseLocalDateTime_(dateStr, payload.endTime)
+      : new Date(startDt.getTime() + 60 * 60 * 1000);
+    if (endDt <= startDt) {
+      endDt.setTime(startDt.getTime() + 60 * 60 * 1000);
+    }
+    ev.setTime(startDt, endDt);
+  }
+
+  if (payload.colorId && GOOGLE_EVENT_COLOR_MAP[String(payload.colorId)]) {
+    ev.setColor(String(payload.colorId));
+  } else if (payload.colorId === '') {
+    try {
+      ev.setColor('');
+    } catch (e) {}
+  }
+
+  return {
+    id: ev.getId(),
+    title: ev.getTitle(),
+    startDate: dateStr,
+    calendarId: srcCal.getId(),
+    calendarName: srcCal.getName()
+  };
+}
+
+function deleteCalendarEvent_(payload) {
+  const origCalId = payload.originalCalendarId || payload.calendarId || '';
+  const found = findCalendarEventInstance_(origCalId, payload.eventId, payload.originalStartIso);
+  found.ev.deleteEvent();
 }
 
 function getTargetBillCalendar_() {

@@ -1848,5 +1848,49 @@ body {
   border-color: var(--text-primary);
 }
 
+a.icon-btn {
+  text-decoration: none;
+}
+
+.event-edit-btn {
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0.65;
+  transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.agenda-card:hover .event-edit-btn {
+  opacity: 1;
+}
+
+.event-edit-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.event-edit-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.modal-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+
 
 

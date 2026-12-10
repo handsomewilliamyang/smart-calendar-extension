@@ -102,6 +102,7 @@
     selectedDateKey: toDateKey(new Date()),
     activeFilter: 'all', // all | bills | events | tasks
     addModalType: 'event', // event | bill | task | holiday
+    editingEvent: null,
     selectedCreateCalId: '',
     selectedCreateColorId: '', // '' = follow calendar color
     calendars: [],
@@ -122,6 +123,7 @@
     prevMonthBtn: document.getElementById('prevMonthBtn'),
     todayBtn: document.getElementById('todayBtn'),
     nextMonthBtn: document.getElementById('nextMonthBtn'),
+    openGoogleCalBtn: document.getElementById('openGoogleCalBtn'),
     scanBillsBtn: document.getElementById('scanBillsBtn'),
     refreshBtn: document.getElementById('refreshBtn'),
     themeBtn: document.getElementById('themeBtn'),
@@ -176,9 +178,12 @@
 
     toast: document.getElementById('toast'),
 
-    // Add Modal
+    // Add / Edit Modal
     addModal: document.getElementById('addModal'),
+    addModalTitle: document.getElementById('addModalTitle'),
+    addTypeSwitcher: document.getElementById('addTypeSwitcher'),
     closeAddModalBtn: document.getElementById('closeAddModalBtn'),
+    deleteEventBtn: document.getElementById('deleteEventBtn'),
     cancelAddBtn: document.getElementById('cancelAddBtn'),
     typeBtns: Array.from(document.querySelectorAll('.type-btn')),
     addItemForm: document.getElementById('addItemForm'),
@@ -1267,6 +1272,11 @@
     const weekdayName = WEEKDAYS_SUN[selectedDt.getDay()];
     el.selectedDateTitle.textContent = `${selectedDt.getMonth() + 1}月 ${selectedDt.getDate()}日 週${weekdayName}`;
 
+    if (el.openGoogleCalBtn) {
+      el.openGoogleCalBtn.href = `https://calendar.google.com/calendar/u/0/r/day/${selectedDt.getFullYear()}/${selectedDt.getMonth() + 1}/${selectedDt.getDate()}`;
+      el.openGoogleCalBtn.title = `在 Google 日曆開啟 ${selectedDt.getMonth() + 1}/${selectedDt.getDate()}`;
+    }
+
     // Relative badge
     const diffDays = Math.round(
       (parseDateKey(state.selectedDateKey).getTime() - parseDateKey(state.todayKey).getTime()) /
@@ -1384,6 +1394,33 @@
     });
   }
 
+  function isEventEditable(ev) {
+    if (!ev) return false;
+    const calId = String(ev.sourceCalendarId || ev.calendarId || '');
+    if (/#holiday@group\.v\.calendar\.google\.com|#contacts@group\.v\.calendar\.google\.com/i.test(calId)) {
+      return false;
+    }
+    const calMeta = (state.calendars || []).find((c) => c.id === calId);
+    if (calMeta && calMeta.writable === false) return false;
+    return true;
+  }
+
+  function createEditEventButton(ev) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'event-edit-btn';
+    btn.title = '編輯或刪除此行程（同步回 Google 日曆）';
+    btn.setAttribute('aria-label', '編輯行程');
+    btn.innerHTML =
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M11.3 2.7a1.6 1.6 0 0 1 2.2 2.2L5.7 12.7l-3 .8.8-3 7.8-7.8Z"/></svg>';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openEditEventModal(ev);
+    });
+    return btn;
+  }
+
   function renderBillsList(bills) {
     el.billsList.innerHTML = '';
     bills.forEach((ev) => {
@@ -1426,6 +1463,10 @@
         top.appendChild(amt);
       }
 
+      if (isEventEditable(ev)) {
+        top.appendChild(createEditEventButton(ev));
+      }
+
       card.appendChild(top);
 
       if (ev.gmailUrl) {
@@ -1449,7 +1490,7 @@
 
           card.style.cursor = 'pointer';
           card.addEventListener('click', (e) => {
-            if (e.target.closest('a')) return;
+            if (e.target.closest('a') || e.target.closest('button')) return;
             if (state.expandedEventIds.has(ev.id)) {
               state.expandedEventIds.delete(ev.id);
             } else {
@@ -1518,6 +1559,11 @@
       main.appendChild(timeCol);
       main.appendChild(dot);
       main.appendChild(content);
+
+      if (isEventEditable(ev)) {
+        main.appendChild(createEditEventButton(ev));
+      }
+
       card.appendChild(main);
 
       if (ev.description && ev.description.trim()) {
@@ -1528,7 +1574,8 @@
         card.appendChild(descEl);
 
         card.style.cursor = 'pointer';
-        card.addEventListener('click', () => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
           if (state.expandedEventIds.has(ev.id)) {
             state.expandedEventIds.delete(ev.id);
           } else {
@@ -1706,7 +1753,14 @@
      ====================================================================== */
 
   function openAddModal(defaultType = 'event') {
+    state.editingEvent = null;
     state.addModalType = defaultType;
+    el.addModalTitle.textContent = '新增項目';
+    el.addTypeSwitcher.classList.remove('hidden');
+    el.deleteEventBtn.classList.add('hidden');
+    resetDeleteConfirmBtn();
+    el.submitAddBtn.textContent = '儲存';
+
     el.itemTitleInput.value = '';
     el.itemDateInput.value = state.selectedDateKey;
     el.itemAllDayInput.checked = defaultType === 'bill';
@@ -1738,6 +1792,50 @@
     updateAddModalFields();
     el.addModal.classList.remove('hidden');
     el.itemTitleInput.focus();
+  }
+
+  function openEditEventModal(ev) {
+    state.editingEvent = ev;
+    state.addModalType = ev.isBill ? 'bill' : 'event';
+    el.addModalTitle.textContent = ev.isBill ? '編輯繳費提醒' : '編輯行程';
+    el.addTypeSwitcher.classList.add('hidden');
+    el.deleteEventBtn.classList.remove('hidden');
+    resetDeleteConfirmBtn();
+    el.submitAddBtn.textContent = '更新至 Google';
+
+    el.itemTitleInput.value = ev.isBill
+      ? ev.title.replace(/^💳\s*/, '').replace(/^\[繳費\]\s*/, '')
+      : ev.title;
+    el.itemDateInput.value = ev.startDate || state.selectedDateKey;
+    el.itemAllDayInput.checked = Boolean(ev.isAllDay);
+    el.itemStartTimeInput.value = ev.startTime || '09:00';
+    el.itemEndTimeInput.value = ev.endTime || '10:00';
+    el.itemLocationInput.value = ev.location || '';
+    el.itemNotesInput.value = ev.description || '';
+
+    const srcCalId = ev.sourceCalendarId || ev.calendarId || '';
+    state.selectedCreateCalId = srcCalId;
+    state.selectedCreateColorId = ev.eventColorId || '';
+    el.calSelectMenu.classList.add('hidden');
+    el.eventColorMenu.classList.add('hidden');
+    renderCreateCalendarPicker();
+    renderEventColorPicker();
+
+    updateAddModalFields();
+    el.addModal.classList.remove('hidden');
+    el.itemTitleInput.focus();
+  }
+
+  let deleteConfirmTimer = null;
+  function resetDeleteConfirmBtn() {
+    if (deleteConfirmTimer) {
+      clearTimeout(deleteConfirmTimer);
+      deleteConfirmTimer = null;
+    }
+    if (el.deleteEventBtn) {
+      el.deleteEventBtn.dataset.armed = 'false';
+      el.deleteEventBtn.textContent = '刪除行程';
+    }
   }
 
   function getSelectedCreateCalendar() {
@@ -1914,50 +2012,101 @@
         const targetCal = getSelectedCreateCalendar();
         const chosenColor = GOOGLE_EVENT_COLORS.find((c) => c.id === state.selectedCreateColorId);
 
-        if (targetCal.id) {
-          state.settings.lastCalendarId = targetCal.id;
-          await storageSet(STORAGE_KEY_SETTINGS, state.settings);
-        }
-
-        if (state.isDemoMode) {
-          const amtMatch = (title + ' ' + notes).match(/(?:NT\$?|TWD|\$)\s*([\d,]+)/i);
-          state.events.push({
-            id: 'demo-ev-' + Date.now(),
-            calendarId: targetCal.id || targetCal.name,
-            calendarName: targetCal.name,
-            calendarColor: targetCal.color,
-            color: chosenColor ? chosenColor.hex : (isBill ? '#dc2626' : targetCal.color),
-            title: isBill ? `💳 [繳費] ${title}` : title,
-            description: notes,
-            location,
-            isAllDay,
-            startDate: date,
-            endDate: date,
-            startTime,
-            endTime,
-            isBill,
-            billAmount: amtMatch ? amtMatch[1] : null,
-            gmailUrl: null
-          });
+        if (state.editingEvent) {
+          const orig = state.editingEvent;
+          if (state.isDemoMode) {
+            const amtMatch = (title + ' ' + notes).match(/(?:NT\$?|TWD|\$)\s*([\d,]+)/i);
+            const idx = state.events.findIndex((item) => item.id === orig.id);
+            if (idx !== -1) {
+              state.events[idx] = {
+                ...orig,
+                calendarId: targetCal.id || targetCal.name,
+                sourceCalendarId: targetCal.id || targetCal.name,
+                calendarName: targetCal.name,
+                calendarColor: targetCal.color,
+                color: chosenColor ? chosenColor.hex : (isBill ? '#dc2626' : targetCal.color),
+                eventColorId: state.selectedCreateColorId || '',
+                title: isBill ? `💳 [繳費] ${title}` : title,
+                description: notes,
+                location,
+                isAllDay,
+                startDate: date,
+                endDate: date,
+                startTime,
+                endTime,
+                isBill,
+                billAmount: amtMatch ? amtMatch[1] : null
+              };
+            }
+          } else {
+            await gasPost({
+              action: 'updateEvent',
+              eventId: orig.id,
+              originalCalendarId: orig.sourceCalendarId || orig.calendarId || '',
+              originalStartIso: orig.startIso || '',
+              title,
+              date,
+              isAllDay,
+              startTime,
+              endTime,
+              location,
+              description: notes,
+              isBill,
+              calendarId: targetCal.id || '',
+              colorId: state.selectedCreateColorId || ''
+            });
+            await syncMonthData();
+          }
+          showToast('已更新並同步至 Google 日曆');
         } else {
-          await gasPost({
-            action: 'createEvent',
-            title,
-            date,
-            isAllDay,
-            startTime,
-            endTime,
-            location,
-            description: notes,
-            isBill,
-            calendarId: targetCal.id || '',
-            colorId: state.selectedCreateColorId || ''
-          });
-          await syncMonthData();
+          if (targetCal.id) {
+            state.settings.lastCalendarId = targetCal.id;
+            await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+          }
+
+          if (state.isDemoMode) {
+            const amtMatch = (title + ' ' + notes).match(/(?:NT\$?|TWD|\$)\s*([\d,]+)/i);
+            state.events.push({
+              id: 'demo-ev-' + Date.now(),
+              calendarId: targetCal.id || targetCal.name,
+              sourceCalendarId: targetCal.id || targetCal.name,
+              calendarName: targetCal.name,
+              calendarColor: targetCal.color,
+              color: chosenColor ? chosenColor.hex : (isBill ? '#dc2626' : targetCal.color),
+              eventColorId: state.selectedCreateColorId || '',
+              title: isBill ? `💳 [繳費] ${title}` : title,
+              description: notes,
+              location,
+              isAllDay,
+              startDate: date,
+              endDate: date,
+              startTime,
+              endTime,
+              isBill,
+              billAmount: amtMatch ? amtMatch[1] : null,
+              gmailUrl: null
+            });
+          } else {
+            await gasPost({
+              action: 'createEvent',
+              title,
+              date,
+              isAllDay,
+              startTime,
+              endTime,
+              location,
+              description: notes,
+              isBill,
+              calendarId: targetCal.id || '',
+              colorId: state.selectedCreateColorId || ''
+            });
+            await syncMonthData();
+          }
+          showToast(isBill ? `已新增繳費提醒至「${targetCal.name}」` : `已新增行程至「${targetCal.name}」`);
         }
-        showToast(isBill ? `已新增繳費提醒至「${targetCal.name}」` : `已新增行程至「${targetCal.name}」`);
       }
 
+      state.editingEvent = null;
       state.selectedDateKey = date;
       el.addModal.classList.add('hidden');
       renderMonthlyCalendar();
@@ -1966,6 +2115,47 @@
       showToast('儲存失敗：' + err.message, 4000);
     } finally {
       el.submitAddBtn.disabled = false;
+    }
+  }
+
+  async function handleDeleteEditingEvent() {
+    const orig = state.editingEvent;
+    if (!orig) return;
+
+    // 兩段式點擊確認（避免跨網域 iframe 擋掉瀏覽器 confirm 彈窗）
+    if (el.deleteEventBtn.dataset.armed !== 'true') {
+      el.deleteEventBtn.dataset.armed = 'true';
+      el.deleteEventBtn.textContent = '再點一次確定刪除';
+      deleteConfirmTimer = setTimeout(resetDeleteConfirmBtn, 3200);
+      return;
+    }
+
+    resetDeleteConfirmBtn();
+    el.submitAddBtn.disabled = true;
+    el.deleteEventBtn.disabled = true;
+
+    try {
+      if (state.isDemoMode) {
+        state.events = state.events.filter((item) => item.id !== orig.id);
+      } else {
+        await gasPost({
+          action: 'deleteEvent',
+          eventId: orig.id,
+          originalCalendarId: orig.sourceCalendarId || orig.calendarId || '',
+          originalStartIso: orig.startIso || ''
+        });
+        await syncMonthData();
+      }
+      state.editingEvent = null;
+      el.addModal.classList.add('hidden');
+      renderMonthlyCalendar();
+      renderAgenda();
+      showToast('已從 Google 日曆刪除此行程');
+    } catch (err) {
+      showToast('刪除失敗：' + err.message, 4000);
+    } finally {
+      el.submitAddBtn.disabled = false;
+      el.deleteEventBtn.disabled = false;
     }
   }
 
@@ -2288,10 +2478,11 @@
       await handleQuickAddTask(val);
     });
 
-    // Add Modal
+    // Add / Edit Modal
     el.openAddModalBtn.addEventListener('click', () => openAddModal('event'));
     el.closeAddModalBtn.addEventListener('click', () => el.addModal.classList.add('hidden'));
     el.cancelAddBtn.addEventListener('click', () => el.addModal.classList.add('hidden'));
+    el.deleteEventBtn.addEventListener('click', handleDeleteEditingEvent);
     el.addModal.addEventListener('click', (e) => {
       if (e.target === el.addModal) {
         el.addModal.classList.add('hidden');
