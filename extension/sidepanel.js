@@ -20,6 +20,7 @@
     deletedHolidayIds: [],
     customHolidays: [],
     hiddenCalendars: [],
+    calendarColorOverrides: {},
     lastCalendarId: ''
   };
 
@@ -591,7 +592,8 @@
     );
     const bId = bCal ? bCal.id : '__birthdays__';
     const bName = bCal ? bCal.name : 'Birthdays';
-    const bColor = (bCal && bCal.color) ? bCal.color : '#f6bf26';
+    const rawColor = (bCal && bCal.id !== '__birthdays__' && bCal.color) ? bCal.color : '#8e24aa';
+    const bColor = getEffectiveCalendarColor(bId, bName, rawColor);
 
     return (events || []).map((ev) => {
       if (ev.isBill) return ev;
@@ -827,6 +829,30 @@
      Google Calendar Visibility Picker Helpers
      ====================================================================== */
 
+  function getEffectiveCalendarColor(calId, calName, fallbackHex) {
+    const overrides = state.settings.calendarColorOverrides || {};
+    if (calId && overrides[calId]) return overrides[calId];
+    if (calName && overrides[calName]) return overrides[calName];
+    if (calId === '__birthdays__') return '#8e24aa';
+    return fallbackHex || '#2563eb';
+  }
+
+  async function setCalendarColorOverride(cal, hexColor) {
+    const key = cal.id || cal.name;
+    const overrides = { ...(state.settings.calendarColorOverrides || {}) };
+    if (hexColor) {
+      overrides[key] = hexColor;
+    } else {
+      delete overrides[cal.id];
+      delete overrides[cal.name];
+    }
+    state.settings.calendarColorOverrides = overrides;
+    await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+    renderCalendarFilterUI();
+    renderMonthlyCalendar();
+    renderAgenda();
+  }
+
   function getAvailableCalendars() {
     const byKey = new Map();
 
@@ -834,10 +860,12 @@
     (state.calendars || []).forEach((c) => {
       const key = c.id || c.name;
       if (!key) return;
+      const baseColor = c.id === '__birthdays__' ? '#8e24aa' : (c.color || '#2563eb');
       byKey.set(key, {
         id: c.id || key,
         name: c.name || key,
-        color: c.color || '#2563eb',
+        rawColor: baseColor,
+        color: getEffectiveCalendarColor(c.id || key, c.name || key, baseColor),
         writable: c.writable,
         isPrimary: Boolean(c.isPrimary)
       });
@@ -847,10 +875,12 @@
     (state.events || []).forEach((ev) => {
       const key = ev.calendarId || ev.calendarName;
       if (!key || byKey.has(key)) return;
+      const baseColor = key === '__birthdays__' ? '#8e24aa' : (ev.calendarColor || ev.color || '#2563eb');
       byKey.set(key, {
         id: ev.calendarId || key,
         name: ev.calendarName || key,
-        color: ev.calendarColor || ev.color || '#2563eb',
+        rawColor: baseColor,
+        color: getEffectiveCalendarColor(ev.calendarId || key, ev.calendarName || key, baseColor),
         writable: undefined,
         isPrimary: false
       });
@@ -885,7 +915,18 @@
   }
 
   function getVisibleEvents() {
-    return (state.events || []).filter((ev) => !isCalendarHidden(ev.calendarId, ev.calendarName));
+    const overrides = state.settings.calendarColorOverrides || {};
+    return (state.events || [])
+      .filter((ev) => !isCalendarHidden(ev.calendarId, ev.calendarName))
+      .map((ev) => {
+        if (ev.isBill) return ev;
+        const customHex =
+          (ev.calendarId && overrides[ev.calendarId]) ||
+          (ev.calendarName && overrides[ev.calendarName]) ||
+          (ev.calendarId === '__birthdays__' ? '#8e24aa' : null);
+        if (!customHex) return ev;
+        return { ...ev, color: customHex, calendarColor: customHex };
+      });
   }
 
   async function toggleCalendarVisibility(cal) {
@@ -952,7 +993,7 @@
       el.toggleCalFilterBtn.classList.toggle('active', isOpen || hiddenCount > 0);
     }
 
-    // 2. 設定抽屜內的勾選清單
+    // 2. 設定抽屜內的勾選清單（附每本日曆的顏色自訂圓點）
     if (el.settingsCalendarList) {
       el.settingsCalendarList.innerHTML = '';
       if (cals.length === 0) {
@@ -962,10 +1003,16 @@
         empty.textContent = '完成同步後，這裡會列出你的所有 Google 日曆供勾選。';
         el.settingsCalendarList.appendChild(empty);
       } else {
+        const overrides = state.settings.calendarColorOverrides || {};
         cals.forEach((cal) => {
           const hidden = isCalendarHidden(cal.id, cal.name);
-          const row = document.createElement('label');
+          const hasOverride = Boolean(overrides[cal.id] || overrides[cal.name]);
+
+          const row = document.createElement('div');
           row.className = 'cal-settings-row';
+
+          const leftLabel = document.createElement('label');
+          leftLabel.className = 'cal-settings-left';
 
           const cb = document.createElement('input');
           cb.type = 'checkbox';
@@ -973,20 +1020,49 @@
           cb.style.accentColor = cal.color;
           cb.addEventListener('change', () => toggleCalendarVisibility(cal));
 
-          const sw = document.createElement('span');
-          sw.className = 'cal-chip-swatch';
-          sw.style.backgroundColor = cal.color;
-
           const nameSpan = document.createElement('span');
+          nameSpan.className = 'cal-settings-name';
           nameSpan.textContent = cal.name;
 
-          row.appendChild(cb);
-          row.appendChild(sw);
-          row.appendChild(nameSpan);
+          leftLabel.appendChild(cb);
+          leftLabel.appendChild(nameSpan);
+
+          const rightTools = document.createElement('div');
+          rightTools.className = 'cal-settings-right';
+
+          if (hasOverride) {
+            const resetBtn = document.createElement('button');
+            resetBtn.type = 'button';
+            resetBtn.className = 'cal-color-reset';
+            resetBtn.textContent = '原色';
+            resetBtn.title = '恢復預設顏色';
+            resetBtn.addEventListener('click', () => setCalendarColorOverride(cal, null));
+            rightTools.appendChild(resetBtn);
+          }
+
+          const colorInput = document.createElement('input');
+          colorInput.type = 'color';
+          colorInput.className = 'cal-color-input';
+          colorInput.value = normalizeHex6(cal.color);
+          colorInput.title = `點擊更改「${cal.name}」的顯示顏色`;
+          colorInput.addEventListener('input', (e) => setCalendarColorOverride(cal, e.target.value));
+          rightTools.appendChild(colorInput);
+
+          row.appendChild(leftLabel);
+          row.appendChild(rightTools);
           el.settingsCalendarList.appendChild(row);
         });
       }
     }
+  }
+
+  function normalizeHex6(colorStr) {
+    const s = String(colorStr || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+    if (/^#[0-9a-f]{3}$/i.test(s)) {
+      return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+    }
+    return '#8e24aa';
   }
 
   /* ========================================================================

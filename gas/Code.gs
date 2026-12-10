@@ -215,8 +215,8 @@ function getCalendarEvents_(startStr, endStr) {
     return /#contacts@group\.v\.calendar\.google\.com/i.test(c.id) || /^Birthdays$|^生日$/i.test(c.name);
   });
   const birthdaysMeta = existingBirthdaysCal
-    ? { id: existingBirthdaysCal.id, name: existingBirthdaysCal.name, color: existingBirthdaysCal.color || '#f6bf26' }
-    : { id: '__birthdays__', name: 'Birthdays', color: '#f6bf26' };
+    ? { id: existingBirthdaysCal.id, name: existingBirthdaysCal.name, color: existingBirthdaysCal.color || '#8e24aa' }
+    : { id: '__birthdays__', name: 'Birthdays', color: '#8e24aa' };
   let foundVirtualBirthday = false;
 
   const results = [];

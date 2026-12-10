@@ -1356,14 +1356,29 @@ body {
 .cal-settings-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 4px 6px;
+  padding: 4px 7px;
   border-radius: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
   font-size: 12px;
   font-weight: 600;
+}
+
+.cal-settings-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
   cursor: pointer;
+}
+
+.cal-settings-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cal-settings-row input[type="checkbox"] {
@@ -1371,6 +1386,51 @@ body {
   width: 14px;
   height: 14px;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cal-settings-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cal-color-input {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.cal-color-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.cal-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+.cal-color-reset {
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cal-color-reset:hover {
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
 }
 
 /* Yellow-Circled National & Personal Holidays in Monthly View */
