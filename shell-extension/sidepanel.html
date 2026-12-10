@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Calendar 側邊月曆</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #151618;
+      font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", -apple-system, sans-serif;
+    }
+    #appFrame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
+    #offlineState {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 24px;
+      text-align: center;
+      background: #151618;
+      color: #f2f0eb;
+      font-size: 13px;
+    }
+    #offlineState.visible {
+      display: flex;
+    }
+    #retryBtn {
+      border: 1px solid #3d424c;
+      background: #25282e;
+      color: #f2f0eb;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <iframe
+    id="appFrame"
+    title="Smart Calendar 側邊月曆"
+    allow="geolocation"
+  ></iframe>
+
+  <div id="offlineState">
+    <div>目前無法連線至 Smart Calendar 雲端頁面</div>
+    <div style="color:#9ca3af;font-size:12px;">請確認網路連線後點擊重試</div>
+    <button id="retryBtn" type="button">重新載入</button>
+  </div>
+
+  <script src="shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,894 @@
+/**
+ * Smart Calendar 側邊月曆 - Google Apps Script 後端
+ *
+ * 功能：
+ * 1. 讀取你的 Google Calendar 行程（支援多日曆、全天事件、時間事件）
+ * 2. 讀取 / 新增 / 勾選 / 刪除 Google Tasks 待辦事項
+ * 3. 自動掃描 Gmail 帳單信件，解析繳費截止日與金額並自動填入 Google Calendar（含防重複機制）
+ * 4. 提供安全 Token 驗證的 Web App API 給 Chrome Side Panel 擴充功能使用
+ *
+ * 首次設定步驟：
+ * 1. 修改下方 CONFIG.API_TOKEN 為你自己設定的密鑰（英數皆可）
+ * 2. 在左側「服務 (+)」中新增「Google Tasks API」(識別碼維持預設 Tasks)
+ * 3. 在編輯器上方選擇 `setupDailyTrigger` 並點擊「執行」完成授權與每日自動掃描排程
+ * 4. 點擊右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」
+ *    - 執行身分：我 (你的帳號)
+ *    - 誰可以存取：所有人 (程式內已用 API_TOKEN 保護，只有你插件裡的密鑰才能存取)
+ * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
+ */
+
+const CONFIG = {
+  // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
+  API_TOKEN: 'CHANGE_ME_TO_YOUR_SECRET_TOKEN',
+
+  // 繳費事件要寫入的日曆名稱；留空 '' 代表寫入你的主要日曆 (Primary Calendar)
+  BILL_CALENDAR_NAME: '',
+
+  // 掃描最近幾天的 Gmail 帳單信件
+  GMAIL_LOOKBACK_DAYS: 30,
+
+  // 繳費事件標記前綴
+  BILL_TITLE_PREFIX: '💳 [繳費] ',
+
+  // 最多保留多少筆已處理信件 ID（避免重複建立）
+  MAX_STORED_MSG_IDS: 400
+};
+
+// 常見台灣銀行、電信、公用事業與稅費關鍵字對照
+const KNOWN_ISSUERS = [
+  { pattern: /國泰世華|cathaybk/i, name: '國泰世華' },
+  { pattern: /玉山銀行|玉山信用卡|esunbank/i, name: '玉山銀行' },
+  { pattern: /台新銀行|台新信用卡|Richart|taishin/i, name: '台新銀行' },
+  { pattern: /中國信託|中信卡|ctbcbank/i, name: '中國信託' },
+  { pattern: /台北富邦|富邦銀行|fubon/i, name: '台北富邦' },
+  { pattern: /永豐銀行|大戶|sinopac/i, name: '永豐銀行' },
+  { pattern: /聯邦銀行|ubot/i, name: '聯邦銀行' },
+  { pattern: /華南銀行|hncb/i, name: '華南銀行' },
+  { pattern: /第一銀行|firstbank/i, name: '第一銀行' },
+  { pattern: /兆豐銀行|megabank/i, name: '兆豐銀行' },
+  { pattern: /星展銀行|dbs/i, name: '星展銀行' },
+  { pattern: /滙豐|匯豐|hsbc/i, name: '滙豐銀行' },
+  { pattern: /渣打|sc\.com/i, name: '渣打銀行' },
+  { pattern: /美國運通|americanexpress|amex/i, name: '美國運通' },
+  { pattern: /彰化銀行|chb/i, name: '彰化銀行' },
+  { pattern: /合作金庫|tcb/i, name: '合作金庫' },
+  { pattern: /台灣電力|台電|電費/i, name: '台電電費' },
+  { pattern: /臺北自來水|台北自來水|台灣自來水|水費/i, name: '自來水費' },
+  { pattern: /大台北瓦斯|欣欣天然氣|瓦斯費|天然氣/i, name: '天然氣費' },
+  { pattern: /中華電信|cht\.com/i, name: '中華電信' },
+  { pattern: /台灣大哥大|台哥大|taiwanmobile/i, name: '台灣大哥大' },
+  { pattern: /遠傳電信|fetnet/i, name: '遠傳電信' },
+  { pattern: /凱擘|kbro|中嘉|homeplus/i, name: '寬頻/第四台' },
+  { pattern: /健保費|全民健康保險/i, name: '健保費' },
+  { pattern: /牌照稅/i, name: '使用牌照稅' },
+  { pattern: /燃料費|汽車燃料/i, name: '汽機車燃料費' },
+  { pattern: /房屋稅/i, name: '房屋稅' },
+  { pattern: /地價稅/i, name: '地價稅' },
+  { pattern: /停車費|etag|遠通電收/i, name: '停車/eTag費' }
+];
+
+/* ============================================================================
+ * Web App HTTP API 入口
+ * ========================================================================== */
+
+function doGet(e) {
+  try {
+    const params = (e && e.parameter) || {};
+    verifyToken_(params.token);
+
+    const action = params.action || 'ping';
+
+    if (action === 'ping') {
+      return jsonResponse_({
+        ok: true,
+        email: Session.getActiveUser().getEmail() || 'authorized',
+        timeZone: Session.getScriptTimeZone(),
+        tasksEnabled: isTasksServiceEnabled_(),
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === 'getMonthData') {
+      const startStr = params.start;
+      const endStr = params.end;
+      if (!startStr || !endStr) {
+        throw new Error('缺少 start 或 end 參數 (格式 YYYY-MM-DD)');
+      }
+      const calPayload = getCalendarEvents_(startStr, endStr);
+      const tasksPayload = getGoogleTasks_();
+      const lastScan = PropertiesService.getScriptProperties().getProperty('LAST_BILL_SCAN_AT') || null;
+
+      return jsonResponse_({
+        ok: true,
+        timeZone: Session.getScriptTimeZone(),
+        calendars: calPayload.calendars,
+        events: calPayload.events,
+        taskLists: tasksPayload.taskLists,
+        tasks: tasksPayload.tasks,
+        tasksEnabled: tasksPayload.enabled,
+        tasksError: tasksPayload.error || null,
+        lastBillScanAt: lastScan
+      });
+    }
+
+    throw new Error('未知的 GET action: ' + action);
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message || String(err) });
+  }
+}
+
+function doPost(e) {
+  try {
+    const raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+    const body = JSON.parse(raw);
+    verifyToken_(body.token);
+
+    const action = body.action;
+
+    if (action === 'syncBills') {
+      const result = scanGmailBillsAndAddToCalendar();
+      return jsonResponse_({ ok: true, ...result });
+    }
+
+    if (action === 'createEvent') {
+      const created = createCalendarEvent_(body);
+      return jsonResponse_({ ok: true, event: created });
+    }
+
+    if (action === 'createTask') {
+      const created = createGoogleTask_(body);
+      return jsonResponse_({ ok: true, task: created });
+    }
+
+    if (action === 'toggleTask') {
+      const updated = toggleGoogleTask_(body.taskListId, body.taskId, body.completed);
+      return jsonResponse_({ ok: true, task: updated });
+    }
+
+    if (action === 'deleteTask') {
+      deleteGoogleTask_(body.taskListId, body.taskId);
+      return jsonResponse_({ ok: true });
+    }
+
+    throw new Error('未知的 POST action: ' + action);
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message || String(err) });
+  }
+}
+
+function verifyToken_(token) {
+  if (!CONFIG.API_TOKEN || CONFIG.API_TOKEN === 'CHANGE_ME_TO_YOUR_SECRET_TOKEN') {
+    throw new Error('請先在 GAS Code.gs 中設定自訂的 CONFIG.API_TOKEN');
+  }
+  if (!token || token !== CONFIG.API_TOKEN) {
+    throw new Error('Unauthorized: API Token 驗證失敗');
+  }
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ============================================================================
+ * Google Calendar 讀寫
+ * ========================================================================== */
+
+function getCalendarEvents_(startStr, endStr) {
+  const tz = Session.getScriptTimeZone();
+  const startDate = parseLocalDate_(startStr);
+  const endDate = parseLocalDate_(endStr);
+  // 包含結束日整天
+  endDate.setHours(23, 59, 59, 999);
+
+  // 讀取帳號內全部日曆（不因 isHidden 過濾，讓插件內自由勾選顯示或寫入）
+  const calendars = CalendarApp.getAllCalendars();
+
+  const calendarList = calendars.map(function (cal) {
+    let isPrimary = false;
+    let writable = false;
+    try {
+      isPrimary = cal.isMyPrimaryCalendar();
+    } catch (e) {}
+    try {
+      writable = cal.isOwnedByMe();
+    } catch (e) {}
+    return {
+      id: cal.getId(),
+      name: cal.getName(),
+      color: cal.getColor() || '#2563eb',
+      writable: writable,
+      isPrimary: isPrimary
+    };
+  });
+
+  // 排序：主要日曆優先 → 我的可寫入日曆 → 其他訂閱日曆
+  calendarList.sort(function (a, b) {
+    if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+    if (a.writable !== b.writable) return a.writable ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  // 尋找系統的 Birthdays 日曆顏色（新版 Google Calendar 會把生日事件存在主日曆內，需改用 Birthdays 顏色）
+  const existingBirthdaysCal = calendarList.find(function (c) {
+    return /#contacts@group\.v\.calendar\.google\.com/i.test(c.id) || /^Birthdays$|^生日$/i.test(c.name);
+  });
+  const birthdaysMeta = existingBirthdaysCal
+    ? { id: existingBirthdaysCal.id, name: existingBirthdaysCal.name, color: existingBirthdaysCal.color || '#f6bf26' }
+    : { id: '__birthdays__', name: 'Birthdays', color: '#f6bf26' };
+  let foundVirtualBirthday = false;
+
+  const results = [];
+  const seenKeys = {};
+
+  calendars.forEach(function (cal) {
+    const calId = cal.getId();
+    const calName = cal.getName();
+    const calColor = cal.getColor() || '#2563eb';
+    let isPrimaryCal = false;
+    try {
+      isPrimaryCal = cal.isMyPrimaryCalendar();
+    } catch (e) {}
+    const isBirthdaysCal =
+      /#contacts@group\.v\.calendar\.google\.com/i.test(calId) || /^Birthdays$|^生日$/i.test(calName);
+
+    let events = [];
+
+    try {
+      events = cal.getEvents(startDate, endDate);
+    } catch (e) {
+      return;
+    }
+
+    events.forEach(function (ev) {
+      const evId = ev.getId();
+      const startTime = ev.getStartTime();
+      const endTime = ev.getEndTime();
+      const dedupeKey = calId + '|' + evId + '|' + startTime.getTime();
+      if (seenKeys[dedupeKey]) return;
+      seenKeys[dedupeKey] = true;
+
+      const isAllDay = ev.isAllDayEvent();
+      const title = ev.getTitle() || '(無標題)';
+      const desc = ev.getDescription() || '';
+      const location = ev.getLocation() || '';
+
+      let startDateKey = formatDateKey_(startTime, tz);
+      let endDateKey = formatDateKey_(endTime, tz);
+
+      if (isAllDay) {
+        // GAS 全天事件的 endTime 是隔天 00:00（exclusive），減去 1 秒取得實際包含的最後一天
+        const inclusiveEnd = new Date(endTime.getTime() - 1000);
+        endDateKey = formatDateKey_(inclusiveEnd, tz);
+        if (endDateKey < startDateKey) endDateKey = startDateKey;
+      }
+
+      const isBill =
+        title.indexOf('[繳費]') !== -1 ||
+        title.indexOf('💳') !== -1 ||
+        desc.indexOf('[bill-msg-id:') !== -1 ||
+        /繳費|繳款截止|帳單到期/.test(title);
+
+      const isBirthday = !isBill && isGoogleBirthdayEvent_(ev, isBirthdaysCal, isPrimaryCal, isAllDay, title, location);
+
+      const amountMatch = (title + ' ' + desc).match(/(?:NT\$?|TWD|\$)\s*([\d,]+(?:\.\d{1,2})?)/i);
+      const gmailMatch = desc.match(/https:\/\/mail\.google\.com\/mail\/[^\s)]+/);
+
+      // 生日事件歸入 Birthdays 並使用 Birthdays 顏色（避免被主日曆的紅色蓋掉）
+      let effectiveCalId = calId;
+      let effectiveCalName = calName;
+      let effectiveCalColor = calColor;
+      if (isBirthday) {
+        effectiveCalId = birthdaysMeta.id;
+        effectiveCalName = birthdaysMeta.name;
+        effectiveCalColor = birthdaysMeta.color;
+        if (!existingBirthdaysCal) {
+          foundVirtualBirthday = true;
+        }
+      }
+
+      // 優先採用單一事件自訂顏色，否則沿用所屬日曆的原始顏色
+      const resolvedColor = resolveEventColorHex_(ev.getColor(), effectiveCalColor, isBill);
+
+      results.push({
+        id: evId,
+        calendarId: effectiveCalId,
+        calendarName: effectiveCalName,
+        color: resolvedColor,
+        calendarColor: effectiveCalColor,
+        title: title,
+        description: desc,
+        location: location,
+        isAllDay: isAllDay,
+        startDate: startDateKey,
+        endDate: endDateKey,
+        startTime: isAllDay ? null : Utilities.formatDate(startTime, tz, 'HH:mm'),
+        endTime: isAllDay ? null : Utilities.formatDate(endTime, tz, 'HH:mm'),
+        startIso: startTime.toISOString(),
+        endIso: endTime.toISOString(),
+        isBill: isBill,
+        isBirthday: isBirthday,
+        billAmount: amountMatch ? amountMatch[1] : null,
+        gmailUrl: gmailMatch ? gmailMatch[0] : null
+      });
+    });
+  });
+
+  // 若偵測到存在主日曆內的 Google 生日事件，將 Birthdays 加入可篩選日曆清單
+  if (foundVirtualBirthday && !existingBirthdaysCal) {
+    calendarList.push({
+      id: birthdaysMeta.id,
+      name: birthdaysMeta.name,
+      color: birthdaysMeta.color,
+      writable: false,
+      isPrimary: false
+    });
+  }
+
+  // 排序：日期 → 繳費優先 → 全天 → 開始時間
+  results.sort(function (a, b) {
+    if (a.startDate !== b.startDate) return a.startDate.localeCompare(b.startDate);
+    if (a.isBill !== b.isBill) return a.isBill ? -1 : 1;
+    if (a.isAllDay !== b.isAllDay) return a.isAllDay ? -1 : 1;
+    return (a.startTime || '').localeCompare(b.startTime || '');
+  });
+
+  return {
+    calendars: calendarList,
+    events: results
+  };
+}
+
+function isGoogleBirthdayEvent_(ev, isBirthdaysCal, isPrimaryCal, isAllDay, title, location) {
+  if (isBirthdaysCal) return true;
+  try {
+    if (typeof ev.getEventType === 'function' && String(ev.getEventType()).toUpperCase() === 'BIRTHDAY') {
+      return true;
+    }
+  } catch (e) {}
+
+  // 新版 Google Calendar 會在主日曆建立全天無地點的生日事件
+  if (isPrimaryCal && isAllDay && !location) {
+    if (/生日|birthday|🎂/i.test(title) && !/聚餐|派對|吃飯|慶生|禮物|蛋糕|party|dinner|lunch/i.test(title)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Google Calendar 官方單一事件 11 色對照表
+const GOOGLE_EVENT_COLOR_MAP = {
+  '1': '#7986cb',  // 薰衣草紫 Lavender
+  '2': '#33b679',  // 鼠尾草綠 Sage
+  '3': '#8e24aa',  // 葡萄紫 Grape
+  '4': '#e67c73',  // 紅鶴粉 Flamingo
+  '5': '#f6bf26',  // 香蕉黃 Banana
+  '6': '#f4511e',  // 橘子橙 Tangerine
+  '7': '#039be5',  // 孔雀藍 Peacock
+  '8': '#616161',  // 石墨灰 Graphite
+  '9': '#3f51b5',  // 藍莓藍 Blueberry
+  '10': '#0b8043', // 羅勒綠 Basil
+  '11': '#d50000'  // 番茄紅 Tomato
+};
+
+function resolveEventColorHex_(eventColorId, calendarHex, isBill) {
+  if (eventColorId && GOOGLE_EVENT_COLOR_MAP[String(eventColorId)]) {
+    return GOOGLE_EVENT_COLOR_MAP[String(eventColorId)];
+  }
+  if (isBill) {
+    return '#dc2626';
+  }
+  return calendarHex || '#2563eb';
+}
+
+function createCalendarEvent_(payload) {
+  const title = String(payload.title || '').trim();
+  const dateStr = String(payload.date || '').trim();
+  if (!title || !dateStr) {
+    throw new Error('請填寫行程標題與日期');
+  }
+
+  const isBill = Boolean(payload.isBill);
+  const finalTitle = isBill && title.indexOf('[繳費]') === -1
+    ? CONFIG.BILL_TITLE_PREFIX + title
+    : title;
+
+  let cal = null;
+  if (payload.calendarId) {
+    try {
+      cal = CalendarApp.getCalendarById(String(payload.calendarId));
+    } catch (e) {
+      cal = null;
+    }
+  }
+  if (!cal) {
+    cal = isBill ? getTargetBillCalendar_() : CalendarApp.getDefaultCalendar();
+  }
+
+  const options = {
+    description: payload.description || '',
+    location: payload.location || ''
+  };
+
+  let ev;
+  if (payload.isAllDay || !payload.startTime) {
+    const day = parseLocalDate_(dateStr);
+    ev = cal.createAllDayEvent(finalTitle, day, options);
+  } else {
+    const startDt = parseLocalDateTime_(dateStr, payload.startTime);
+    const endDt = payload.endTime
+      ? parseLocalDateTime_(dateStr, payload.endTime)
+      : new Date(startDt.getTime() + 60 * 60 * 1000);
+    if (endDt <= startDt) {
+      endDt.setTime(startDt.getTime() + 60 * 60 * 1000);
+    }
+    ev = cal.createEvent(finalTitle, startDt, endDt, options);
+  }
+
+  if (payload.colorId && GOOGLE_EVENT_COLOR_MAP[String(payload.colorId)]) {
+    ev.setColor(String(payload.colorId));
+  } else if (isBill) {
+    ev.setColor(CalendarApp.EventColor.RED);
+  }
+
+  return {
+    id: ev.getId(),
+    title: ev.getTitle(),
+    startDate: dateStr,
+    calendarId: cal.getId(),
+    calendarName: cal.getName()
+  };
+}
+
+function getTargetBillCalendar_() {
+  if (!CONFIG.BILL_CALENDAR_NAME) {
+    return CalendarApp.getDefaultCalendar();
+  }
+  const found = CalendarApp.getCalendarsByName(CONFIG.BILL_CALENDAR_NAME);
+  if (found && found.length > 0) {
+    return found[0];
+  }
+  const created = CalendarApp.createCalendar(CONFIG.BILL_CALENDAR_NAME);
+  created.setColor('#dc2626');
+  return created;
+}
+
+/* ============================================================================
+ * Google Tasks 讀寫 (需在 GAS 啟用「Tasks API」進階服務)
+ * ========================================================================== */
+
+function isTasksServiceEnabled_() {
+  return typeof Tasks !== 'undefined' && Tasks.Tasklists && Tasks.Tasks;
+}
+
+function getGoogleTasks_() {
+  if (!isTasksServiceEnabled_()) {
+    return {
+      enabled: false,
+      taskLists: [],
+      tasks: [],
+      error: '尚未在 Google Apps Script 啟用「Tasks API」服務（左側「服務 +」→ 新增 Google Tasks API）'
+    };
+  }
+
+  try {
+    const listsResp = Tasks.Tasklists.list({ maxResults: 20 });
+    const rawLists = (listsResp && listsResp.items) || [];
+    const taskLists = rawLists.map(function (l) {
+      return { id: l.id, title: l.title };
+    });
+
+    const allTasks = [];
+    taskLists.forEach(function (list) {
+      const resp = Tasks.Tasks.list(list.id, {
+        showCompleted: true,
+        showHidden: false,
+        maxResults: 100
+      });
+      const items = (resp && resp.items) || [];
+      items.forEach(function (t) {
+        if (!t.title || t.deleted) return;
+        const dueDate = t.due ? t.due.substring(0, 10) : null;
+        allTasks.push({
+          id: t.id,
+          taskListId: list.id,
+          taskListTitle: list.title,
+          title: t.title,
+          notes: t.notes || '',
+          status: t.status || 'needsAction',
+          completed: t.status === 'completed',
+          dueDate: dueDate,
+          updated: t.updated || null
+        });
+      });
+    });
+
+    return {
+      enabled: true,
+      taskLists: taskLists,
+      tasks: allTasks
+    };
+  } catch (err) {
+    return {
+      enabled: false,
+      taskLists: [],
+      tasks: [],
+      error: '讀取 Google Tasks 失敗：' + (err.message || String(err))
+    };
+  }
+}
+
+function createGoogleTask_(payload) {
+  if (!isTasksServiceEnabled_()) {
+    throw new Error('尚未在 GAS 啟用 Tasks API 服務');
+  }
+  const title = String(payload.title || '').trim();
+  if (!title) throw new Error('請輸入待辦事項標題');
+
+  let taskListId = payload.taskListId;
+  if (!taskListId) {
+    const lists = Tasks.Tasklists.list({ maxResults: 1 });
+    taskListId = lists && lists.items && lists.items.length ? lists.items[0].id : '@default';
+  }
+
+  const taskBody = {
+    title: title,
+    notes: payload.notes || ''
+  };
+  if (payload.dueDate) {
+    // Google Tasks API 的 due 欄位為 RFC 3339 日期 (只看日期部分)
+    taskBody.due = payload.dueDate + 'T00:00:00.000Z';
+  }
+
+  const created = Tasks.Tasks.insert(taskBody, taskListId);
+  return {
+    id: created.id,
+    taskListId: taskListId,
+    title: created.title,
+    notes: created.notes || '',
+    completed: created.status === 'completed',
+    dueDate: created.due ? created.due.substring(0, 10) : null
+  };
+}
+
+function toggleGoogleTask_(taskListId, taskId, completed) {
+  if (!isTasksServiceEnabled_()) {
+    throw new Error('尚未在 GAS 啟用 Tasks API 服務');
+  }
+  if (!taskListId || !taskId) {
+    throw new Error('缺少 taskListId 或 taskId');
+  }
+
+  const patch = completed
+    ? { status: 'completed', completed: new Date().toISOString() }
+    : { status: 'needsAction', completed: null };
+
+  const updated = Tasks.Tasks.patch(patch, taskListId, taskId);
+  return {
+    id: updated.id,
+    taskListId: taskListId,
+    completed: updated.status === 'completed',
+    status: updated.status
+  };
+}
+
+function deleteGoogleTask_(taskListId, taskId) {
+  if (!isTasksServiceEnabled_()) {
+    throw new Error('尚未在 GAS 啟用 Tasks API 服務');
+  }
+  Tasks.Tasks.remove(taskListId, taskId);
+}
+
+/* ============================================================================
+ * Gmail 帳單自動掃描 → 自動填入 Google Calendar 繳費日期
+ * ========================================================================== */
+
+/**
+ * 掃描 Gmail 帳單信件並自動建立 Google Calendar 繳費提醒（可手動執行或由每日排程呼叫）
+ */
+function scanGmailBillsAndAddToCalendar() {
+  const props = PropertiesService.getScriptProperties();
+  const processedMap = loadProcessedIds_(props);
+  const billCal = getTargetBillCalendar_();
+  const tz = Session.getScriptTimeZone();
+
+  const query =
+    'newer_than:' + CONFIG.GMAIL_LOOKBACK_DAYS + 'd ' +
+    '-in:trash -in:spam ' +
+    '(繳費截止 OR 繳款截止 OR 繳費期限 OR 應繳總金額 OR 本期應繳 OR 信用卡帳單 OR 電子帳單 OR 電費帳單 OR 水費帳單 OR 電信帳單 OR 帳單通知 OR "payment due" OR "due date")';
+
+  const threads = GmailApp.search(query, 0, 50);
+  const added = [];
+  let scanned = 0;
+  let skipped = 0;
+
+  threads.forEach(function (thread) {
+    const messages = thread.getMessages();
+    messages.forEach(function (msg) {
+      scanned++;
+      const msgId = msg.getId();
+      if (processedMap[msgId]) {
+        skipped++;
+        return;
+      }
+
+      const subject = msg.getSubject() || '';
+      const from = msg.getFrom() || '';
+      const msgDate = msg.getDate();
+      // 限制內文長度避免大封電子報耗時
+      const plainBody = (msg.getPlainBody() || '').slice(0, 12000);
+      const combinedText = subject + '\n' + plainBody;
+
+      const parsed = extractBillInfo_(combinedText, subject, from, msgDate);
+      if (!parsed || !parsed.dueDateKey) {
+        return;
+      }
+
+      const dueDateObj = parseLocalDate_(parsed.dueDateKey);
+
+      // 雙重防重複：檢查該日日曆是否已存在相同 msgId 的事件
+      const dayEvents = billCal.getEventsForDay(dueDateObj);
+      const alreadyExists = dayEvents.some(function (ev) {
+        return (ev.getDescription() || '').indexOf('[bill-msg-id:' + msgId + ']') !== -1;
+      });
+
+      if (alreadyExists) {
+        processedMap[msgId] = Date.now();
+        skipped++;
+        return;
+      }
+
+      const amountSuffix = parsed.amount ? (' NT$' + parsed.amount) : '';
+      const eventTitle = CONFIG.BILL_TITLE_PREFIX + parsed.issuer + amountSuffix;
+      const gmailUrl = 'https://mail.google.com/mail/u/0/#inbox/' + msgId;
+
+      const descriptionLines = [
+        '📧 來源主旨：' + subject,
+        '🏦 寄件單位：' + from,
+        parsed.amount ? ('💰 應繳金額：NT$' + parsed.amount) : null,
+        '📅 繳費截止：' + parsed.dueDateKey,
+        '🔗 開啟原信：' + gmailUrl,
+        '',
+        '[bill-msg-id:' + msgId + ']'
+      ].filter(Boolean).join('\n');
+
+      const ev = billCal.createAllDayEvent(eventTitle, dueDateObj, {
+        description: descriptionLines
+      });
+      ev.setColor(CalendarApp.EventColor.RED);
+      // 截止日前一天上午 9:00 提醒 (15 小時前 = 前一天 09:00)
+      ev.addPopupReminder(15 * 60);
+
+      processedMap[msgId] = Date.now();
+      added.push({
+        title: eventTitle,
+        dueDate: parsed.dueDateKey,
+        amount: parsed.amount,
+        issuer: parsed.issuer,
+        gmailUrl: gmailUrl
+      });
+    });
+  });
+
+  saveProcessedIds_(props, processedMap);
+  const nowIso = new Date().toISOString();
+  props.setProperty('LAST_BILL_SCAN_AT', nowIso);
+
+  return {
+    scanned: scanned,
+    addedCount: added.length,
+    skipped: skipped,
+    added: added,
+    lastBillScanAt: nowIso
+  };
+}
+
+/**
+ * 解析帳單信件中的「繳費截止日」、「應繳金額」與「發卡/繳費單位」
+ */
+function extractBillInfo_(text, subject, from, msgDate) {
+  const normalized = text.replace(/\r/g, '').replace(/[：:]/g, ':');
+
+  // 1. 尋找繳費截止日（優先搜尋關鍵字後方 45 字元內）
+  const dueAnchorRegex = /(?:繳費截止日?|繳款截止日?|繳費期限|繳款期限|最後繳款日|截止日期?|自動扣款日|預計扣款日|扣款日期?|Payment\s*Due\s*Date|Due\s*Date)\s*[:：]?\s*([^\n]{0,45})/gi;
+  let dueDateKey = null;
+  let match;
+
+  while ((match = dueAnchorRegex.exec(normalized)) !== null) {
+    const snippet = match[1];
+    const parsed = parseDateFromSnippet_(snippet, msgDate);
+    if (parsed) {
+      dueDateKey = parsed;
+      break;
+    }
+  }
+
+  // 若沒找到明確截止日，直接略過避免誤建一般行銷信
+  if (!dueDateKey) {
+    return null;
+  }
+
+  // 2. 尋找應繳金額
+  let amount = null;
+  const amountAnchorRegex = /(?:本期應繳總金額|應繳總金額|本期應繳金額|應繳金額|繳費金額|帳單總金額|扣款金額|本期帳單金額|Total\s*Amount\s*Due|Amount\s*Due|Total\s*Due)\s*[:：]?\s*(?:NT\$?|TWD|新台幣|台幣|\$)?\s*([\d,]+(?:\.\d{1,2})?)\s*元?/i;
+  const amtMatch = normalized.match(amountAnchorRegex);
+  if (amtMatch && amtMatch[1]) {
+    const numeric = parseFloat(amtMatch[1].replace(/,/g, ''));
+    if (!isNaN(numeric) && numeric > 0 && numeric < 10000000) {
+      amount = amtMatch[1];
+    }
+  }
+
+  // 3. 判斷發卡銀行 / 繳費單位
+  const issuer = detectIssuer_(subject, from, normalized);
+
+  return {
+    issuer: issuer,
+    amount: amount,
+    dueDateKey: dueDateKey
+  };
+}
+
+function parseDateFromSnippet_(snippet, refDate) {
+  if (!snippet) return null;
+
+  let year = null;
+  let month = null;
+  let day = null;
+
+  // 格式 A：西元 YYYY/MM/DD 或 YYYY-MM-DD 或 YYYY年MM月DD日
+  let m = snippet.match(/(20\d{2})\s*[\/\-\.年]\s*(\d{1,2})\s*[\/\-\.月]\s*(\d{1,2})/);
+  if (m) {
+    year = parseInt(m[1], 10);
+    month = parseInt(m[2], 10);
+    day = parseInt(m[3], 10);
+  }
+
+  // 格式 B：民國 114/12/25 或 115年01月05日
+  if (!year) {
+    m = snippet.match(/(?:民國\s*)?(1[0-3]\d)\s*[\/\-\.年]\s*(\d{1,2})\s*[\/\-\.月]\s*(\d{1,2})/);
+    if (m) {
+      year = parseInt(m[1], 10) + 1911;
+      month = parseInt(m[2], 10);
+      day = parseInt(m[3], 10);
+    }
+  }
+
+  // 格式 C：MM/DD 或 MM月DD日（無年份時依收信日期推算）
+  if (!year) {
+    m = snippet.match(/(\d{1,2})\s*[\/\-月]\s*(\d{1,2})\s*日?/);
+    if (m) {
+      month = parseInt(m[1], 10);
+      day = parseInt(m[2], 10);
+      year = refDate.getFullYear();
+      // 若信件在 11-12 月收到，而截止日在 1-2 月，自動進位到隔年
+      if (refDate.getMonth() >= 10 && month <= 2) {
+        year += 1;
+      }
+    }
+  }
+
+  if (!year || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+
+  const candidate = new Date(year, month - 1, day);
+  // 驗證非無效日期（例如 2/30）
+  if (
+    candidate.getFullYear() !== year ||
+    candidate.getMonth() !== month - 1 ||
+    candidate.getDate() !== day
+  ) {
+    return null;
+  }
+
+  // 合理範圍檢查：不早於收信前 15 天，也不晚於收信後 120 天
+  const diffDays = (candidate.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24);
+  if (diffDays < -15 || diffDays > 120) {
+    return null;
+  }
+
+  return (
+    year + '-' +
+    String(month).padStart(2, '0') + '-' +
+    String(day).padStart(2, '0')
+  );
+}
+
+function detectIssuer_(subject, from, body) {
+  const headerText = subject + ' ' + from;
+  for (var i = 0; i < KNOWN_ISSUERS.length; i++) {
+    if (KNOWN_ISSUERS[i].pattern.test(headerText)) {
+      return KNOWN_ISSUERS[i].name;
+    }
+  }
+  for (var j = 0; j < KNOWN_ISSUERS.length; j++) {
+    if (KNOWN_ISSUERS[j].pattern.test(body.slice(0, 1500))) {
+      return KNOWN_ISSUERS[j].name;
+    }
+  }
+
+  // 從寄件者名稱或主旨取簡短名稱
+  const fromName = from.replace(/<.*?>/g, '').replace(/["']/g, '').trim();
+  if (fromName && fromName.length <= 16) {
+    return fromName;
+  }
+  const cleanSubj = subject.replace(/【.*?】|\[.*?\]/g, '').trim();
+  return cleanSubj.slice(0, 14) || '帳單繳費';
+}
+
+/* ============================================================================
+ * 自動排程與測試輔助函式（請在 GAS 編輯器執行）
+ * ========================================================================== */
+
+/**
+ * 設定每天早上 07:30 自動掃描 Gmail 帳單並寫入 Google 行事曆
+ */
+function setupDailyTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (t) {
+    if (t.getHandlerFunction() === 'scanGmailBillsAndAddToCalendar') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+
+  ScriptApp.newTrigger('scanGmailBillsAndAddToCalendar')
+    .timeBased()
+    .everyDays(1)
+    .atHour(7)
+    .nearMinute(30)
+    .create();
+
+  Logger.log('✅ 已設定每日 07:30 自動掃描 Gmail 帳單並寫入日曆！');
+}
+
+/**
+ * 手動測試 Gmail 帳單掃描（結果會顯示在 GAS 執行紀錄中）
+ */
+function testScanBills() {
+  const res = scanGmailBillsAndAddToCalendar();
+  Logger.log(JSON.stringify(res, null, 2));
+}
+
+/* ============================================================================
+ * 日期與儲存工具函式
+ * ========================================================================== */
+
+function parseLocalDate_(yyyyMmDd) {
+  const parts = yyyyMmDd.split('-').map(Number);
+  return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
+}
+
+function parseLocalDateTime_(yyyyMmDd, hhMm) {
+  const d = yyyyMmDd.split('-').map(Number);
+  const t = hhMm.split(':').map(Number);
+  return new Date(d[0], d[1] - 1, d[2], t[0] || 0, t[1] || 0, 0, 0);
+}
+
+function formatDateKey_(dateObj, tz) {
+  return Utilities.formatDate(dateObj, tz, 'yyyy-MM-dd');
+}
+
+function loadProcessedIds_(props) {
+  try {
+    const raw = props.getProperty('PROCESSED_BILL_IDS');
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveProcessedIds_(props, mapObj) {
+  const entries = Object.keys(mapObj).map(function (k) {
+    return [k, mapObj[k]];
+  });
+  entries.sort(function (a, b) {
+    return b[1] - a[1];
+  });
+  const trimmed = {};
+  entries.slice(0, CONFIG.MAX_STORED_MSG_IDS).forEach(function (pair) {
+    trimmed[pair[0]] = pair[1];
+  });
+  props.setProperty('PROCESSED_BILL_IDS', JSON.stringify(trimmed));
+}
