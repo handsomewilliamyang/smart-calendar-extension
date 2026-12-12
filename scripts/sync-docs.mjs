@@ -35,6 +35,10 @@ function buildDocsHtml(extHtml, version) {
     /src="sidepanel\.js(?:\?v=[^"]*)?"/,
     `src="sidepanel.js?v=${version}"`
   );
+  html = html.replace(
+    /src="mail\.js(?:\?v=[^"]*)?"/,
+    `src="mail.js?v=${version}"`
+  );
   return html;
 }
 
@@ -96,7 +100,7 @@ function main() {
   );
 
   // 2. CSS & JS
-  for (const name of ['sidepanel.css', 'sidepanel.js']) {
+  for (const name of ['sidepanel.css', 'sidepanel.js', 'mail.js']) {
     syncOrCheckFile(
       path.join(DOCS_DIR, name),
       fs.readFileSync(path.join(EXT_DIR, name)),
@@ -132,11 +136,16 @@ function main() {
   // 5. Syntax checks
   console.log('\nChecking syntax...');
   checkJsSyntax('extension/sidepanel.js');
+  checkJsSyntax('extension/mail.js');
   checkJsSyntax('extension/background.js');
   checkJsSyntax('extension/popup.js');
   checkJsSyntax('docs/sidepanel.js');
+  checkJsSyntax('docs/mail.js');
   checkJsSyntax('shell-extension/shell.js');
   checkJsSyntax('shell-extension/background.js');
+  if (fs.existsSync(path.join(ROOT, 'mail-proxy/server.js'))) {
+    checkJsSyntax('mail-proxy/server.js');
+  }
   checkGasSyntax('gas/Code.gs');
 
   console.log('\nAll synced and verified!');

@@ -3,3 +3,6 @@ dist/
 *.keystore
 *.idsig
 .DS_Store
+mail-proxy/node_modules/
+mail-proxy/.env
+

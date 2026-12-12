@@ -4231,10 +4231,16 @@
     });
     if (target === 'account') renderCalendarFilterUI();
     if (target === 'holidays') renderHolidayManager();
+    if (target === 'mail' && window.SmartCalMail && typeof window.SmartCalMail.onSettingsTabVisible === 'function') {
+      window.SmartCalMail.onSettingsTabVisible();
+    }
   }
 
   function openSettingsModal(initialTab = 'appearance') {
     hideDayHoverPopover();
+    if (window.SmartCalMail && typeof window.SmartCalMail.onSettingsOpen === 'function') {
+      window.SmartCalMail.onSettingsOpen();
+    }
     el.gasUrlInput.value = state.settings.gasUrl || '';
     el.gasTokenInput.value = state.settings.gasToken || '';
     el.cwaCitySelect.value = normalizeCwaCounty(state.settings.cwaCity || '臺北市');
@@ -4581,6 +4587,9 @@
     state.isDemoMode = !isConfigured();
 
     await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+    if (window.SmartCalMail && typeof window.SmartCalMail.onSettingsSave === 'function') {
+      await window.SmartCalMail.onSettingsSave();
+    }
     closeSettingsModal();
 
     if (state.isDemoMode) {
@@ -4778,6 +4787,11 @@
         closeSettingsModal();
         return;
       }
+      const composeModal = document.getElementById('mailComposeModal');
+      if (composeModal && !composeModal.classList.contains('hidden')) {
+        composeModal.classList.add('hidden');
+        return;
+      }
       if (el.weatherDetailDrawer && !el.weatherDetailDrawer.classList.contains('hidden')) {
         toggleWeatherDetailDrawer();
         return;
@@ -4789,8 +4803,10 @@
       return;
     }
 
-    // 有彈窗開啟或正在輸入文字時，不攔截其他快捷鍵
+    // 有彈窗開啟、在郵件模式或正在輸入文字時，不攔截日曆快捷鍵
+    const appShell = document.getElementById('app');
     if (
+      (appShell && appShell.dataset.view === 'mail') ||
       (el.searchModal && !el.searchModal.classList.contains('hidden')) ||
       (el.clockPickerModal && !el.clockPickerModal.classList.contains('hidden')) ||
       !el.addModal.classList.contains('hidden') ||
@@ -5311,6 +5327,48 @@
     const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + offsetDays);
     return toDateKey(d);
   }
+
+  // 提供給 mail.js 的安全模組橋接介面（共享設定、GAS API、快取儲存、Toast 與新增行程/待辦彈窗）
+  window.SmartCalBridge = {
+    getSettings: () => ({ ...state.settings }),
+    isGasConfigured: () => isConfigured(),
+    gasGet: (paramsObj) => gasGet(paramsObj),
+    gasPost: (payload) => gasPost(payload),
+    storageGet: (key) => storageGet(key),
+    storageSet: (key, value) => storageSet(key, value),
+    showToast: (msg, isError = false) => showToast(msg, isError),
+    openSettings: (tab = 'mail') => openSettingsModal(tab),
+    refreshCalendar: () => (isConfigured() ? syncMonthData({ silent: true }) : Promise.resolve()),
+    openAddModalWithPrefill: (prefill = {}) => {
+      const type = ['event', 'bill', 'task', 'holiday'].includes(prefill.type) ? prefill.type : 'event';
+      openAddModal(type);
+      if (prefill.title) el.itemTitleInput.value = String(prefill.title);
+      if (prefill.date && /^\d{4}-\d{2}-\d{2}$/.test(prefill.date)) {
+        el.itemDateInput.value = prefill.date;
+        el.itemDateInput.dataset.prevDate = prefill.date;
+        el.itemEndDateInput.value = prefill.date;
+        el.itemEndDateInput.min = prefill.date;
+      }
+      if (type === 'event') {
+        if (prefill.startTime && /^\d{2}:\d{2}$/.test(prefill.startTime)) {
+          el.itemAllDayInput.checked = false;
+          setTimeFieldValue('start', prefill.startTime);
+          if (prefill.endTime && /^\d{2}:\d{2}$/.test(prefill.endTime)) {
+            setTimeFieldValue('end', prefill.endTime);
+          } else {
+            const [hh, mm] = prefill.startTime.split(':').map(Number);
+            const endH = String(Math.min(23, hh + 1)).padStart(2, '0');
+            setTimeFieldValue('end', `${endH}:${String(mm).padStart(2, '0')}`);
+          }
+        } else if (prefill.allDay !== undefined) {
+          el.itemAllDayInput.checked = Boolean(prefill.allDay);
+        }
+      }
+      if (prefill.location) el.itemLocationInput.value = String(prefill.location);
+      if (prefill.notes) el.itemNotesInput.value = String(prefill.notes);
+      updateAddModalFields();
+    }
+  };
 
   // Boot
   document.addEventListener('DOMContentLoaded', init);

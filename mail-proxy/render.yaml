@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: smartcal-yahoo-mail-proxy
+    runtime: node
+    plan: free
+    rootDir: mail-proxy
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: YAHOO_EMAIL
+        sync: false
+      - key: YAHOO_APP_PASSWORD
+        sync: false
+      - key: PROXY_TOKEN
+        sync: false

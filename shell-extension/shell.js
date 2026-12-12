@@ -64,7 +64,50 @@
       return;
     }
 
+    if (msg.type === 'SMARTCAL_OPEN_SIDEPANEL') {
+      if (typeof chrome !== 'undefined' && chrome.windows && chrome.sidePanel && chrome.sidePanel.open) {
+        chrome.windows.getCurrent((win) => {
+          if (win && win.id !== undefined) {
+            chrome.sidePanel.open({ windowId: win.id }).then(() => {
+              if (IS_POPUP) window.close();
+            }).catch(() => {});
+          }
+        });
+      }
+      return;
+    }
+
     if (!msg.reqId) return;
+
+    if (msg.type === 'SMARTCAL_GET_REDIRECT_URI') {
+      const uri = (typeof chrome !== 'undefined' && chrome.identity && chrome.identity.getRedirectURL)
+        ? chrome.identity.getRedirectURL(msg.path || 'outlook')
+        : '';
+      if (event.source && typeof event.source.postMessage === 'function') {
+        event.source.postMessage({ reqId: msg.reqId, ok: true, value: uri }, ALLOWED_ORIGIN);
+      }
+      return;
+    }
+
+    if (msg.type === 'SMARTCAL_LAUNCH_AUTH' && typeof msg.url === 'string') {
+      if (typeof chrome !== 'undefined' && chrome.identity && chrome.identity.launchWebAuthFlow) {
+        chrome.identity.launchWebAuthFlow({ url: msg.url, interactive: true }, (redirectedTo) => {
+          const err = chrome.runtime.lastError;
+          if (event.source && typeof event.source.postMessage === 'function') {
+            event.source.postMessage(
+              {
+                reqId: msg.reqId,
+                ok: Boolean(!err && redirectedTo),
+                value: redirectedTo || '',
+                error: err ? err.message : (!redirectedTo ? '使用者取消授權' : '')
+              },
+              ALLOWED_ORIGIN
+            );
+          }
+        });
+      }
+      return;
+    }
 
     if (msg.type === 'SMARTCAL_STORAGE_GET' && typeof msg.key === 'string') {
       chrome.storage.local.get([msg.key], (res) => {
