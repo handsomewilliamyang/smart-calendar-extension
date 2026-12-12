@@ -2576,9 +2576,882 @@ html[data-scale="large"] {
   }
 
   .modal-card {
-    max-width: 460px;
+    max-width: 480px;
   }
 }
+
+/* ==========================================================================
+   v2.0.0 — 5 Curated Themes & 6 Custom Accent Colors (#14)
+   ========================================================================== */
+
+[data-theme="midnight"] {
+  --bg: #0f172a;
+  --surface: #172036;
+  --surface-subtle: #1e293b;
+  --surface-hover: #273549;
+  --border: #293548;
+  --border-strong: #3b4b63;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8496ad;
+  --selected-bg: #e2e8f0;
+  --selected-text: #0f172a;
+  --dot-event: #60a5fa;
+  --dot-bill: #f87171;
+  --dot-task: #34d399;
+  --bill-bg: rgba(239, 68, 68, 0.12);
+  --bill-badge-bg: rgba(248, 113, 113, 0.2);
+  --bill-badge-text: #fca5a5;
+  --task-badge-bg: rgba(52, 211, 153, 0.16);
+  --task-badge-text: #6ee7b7;
+  --holiday-ring: #facc15;
+  --holiday-bg: rgba(250, 204, 21, 0.16);
+  --holiday-text: #fef08a;
+  --holiday-card-bg: rgba(250, 204, 21, 0.1);
+  --holiday-badge-bg: #eab308;
+  --holiday-badge-text: #0f172a;
+  --shadow-sm: 0 1px 2px rgba(2, 6, 23, 0.35);
+  --shadow-md: 0 12px 32px rgba(2, 6, 23, 0.55);
+}
+
+[data-theme="sage"] {
+  --bg: #f1f5f1;
+  --surface: #fbfdfb;
+  --surface-subtle: #e7efe8;
+  --surface-hover: #dce7de;
+  --border: #d5e1d7;
+  --border-strong: #b9ccb9;
+  --text-primary: #17261c;
+  --text-secondary: #435748;
+  --text-muted: #708575;
+  --selected-bg: #1e3a29;
+  --selected-text: #ffffff;
+  --bill-bg: #fdf2f2;
+  --holiday-card-bg: #fefce8;
+}
+
+[data-theme="oled"] {
+  --bg: #000000;
+  --surface: #0b0c0e;
+  --surface-subtle: #14161a;
+  --surface-hover: #1d2026;
+  --border: #20232a;
+  --border-strong: #323741;
+  --text-primary: #f8fafc;
+  --text-secondary: #b4bcc8;
+  --text-muted: #737b87;
+  --selected-bg: #ffffff;
+  --selected-text: #000000;
+  --dot-event: #60a5fa;
+  --dot-bill: #f87171;
+  --dot-task: #34d399;
+  --bill-bg: rgba(220, 38, 38, 0.13);
+  --bill-badge-bg: rgba(248, 113, 113, 0.2);
+  --bill-badge-text: #fca5a5;
+  --task-badge-bg: rgba(52, 211, 153, 0.16);
+  --task-badge-text: #6ee7b7;
+  --holiday-ring: #facc15;
+  --holiday-bg: rgba(250, 204, 21, 0.15);
+  --holiday-text: #fef08a;
+  --holiday-card-bg: rgba(250, 204, 21, 0.1);
+  --holiday-badge-bg: #eab308;
+  --holiday-badge-text: #000000;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.75);
+}
+
+/* Custom Accent Colors */
+[data-accent="blue"] {
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.14);
+  --accent-text: #1d4ed8;
+}
+[data-theme="dark"][data-accent="blue"],
+[data-theme="midnight"][data-accent="blue"],
+[data-theme="oled"][data-accent="blue"] {
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --accent-text: #93c5fd;
+}
+
+[data-accent="emerald"] {
+  --accent: #059669;
+  --accent-soft: rgba(5, 150, 105, 0.14);
+  --accent-text: #047857;
+}
+[data-theme="dark"][data-accent="emerald"],
+[data-theme="midnight"][data-accent="emerald"],
+[data-theme="oled"][data-accent="emerald"] {
+  --accent: #10b981;
+  --accent-soft: rgba(16, 185, 129, 0.18);
+  --accent-text: #6ee7b7;
+}
+
+[data-accent="violet"] {
+  --accent: #7c3aed;
+  --accent-soft: rgba(124, 58, 237, 0.14);
+  --accent-text: #6d28d9;
+}
+[data-theme="dark"][data-accent="violet"],
+[data-theme="midnight"][data-accent="violet"],
+[data-theme="oled"][data-accent="violet"] {
+  --accent: #8b5cf6;
+  --accent-soft: rgba(139, 92, 246, 0.18);
+  --accent-text: #c4b5fd;
+}
+
+[data-accent="amber"] {
+  --accent: #d97706;
+  --accent-soft: rgba(217, 119, 6, 0.14);
+  --accent-text: #b45309;
+}
+[data-theme="dark"][data-accent="amber"],
+[data-theme="midnight"][data-accent="amber"],
+[data-theme="oled"][data-accent="amber"] {
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.18);
+  --accent-text: #fcd34d;
+}
+
+[data-accent="rose"] {
+  --accent: #e11d48;
+  --accent-soft: rgba(225, 29, 72, 0.14);
+  --accent-text: #be123c;
+}
+[data-theme="dark"][data-accent="rose"],
+[data-theme="midnight"][data-accent="rose"],
+[data-theme="oled"][data-accent="rose"] {
+  --accent: #f43f5e;
+  --accent-soft: rgba(244, 63, 94, 0.18);
+  --accent-text: #fda4af;
+}
+
+/* ==========================================================================
+   v2.0.0 — Weather Detail Drawer (#10)
+   ========================================================================== */
+
+.weather-chevron {
+  font-size: 10px;
+  color: var(--text-muted);
+  transition: transform 0.16s ease;
+  margin-left: 1px;
+}
+
+.weather-strip[aria-expanded="true"] .weather-chevron {
+  transform: rotate(180deg);
+}
+
+.weather-detail-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  animation: fadeSlideDown 0.15s ease-out;
+}
+
+@keyframes fadeSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.weather-detail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.weather-detail-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.weather-detail-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.weather-detail-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weather-settings-link {
+  font-size: 11px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.weather-detail-periods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+}
+
+.weather-period-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.wp-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.wp-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wp-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.wp-temp {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.wp-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wp-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   v2.0.0 — Lunar Calendar & 24 Solar Terms (#12) + Hover Popover (#13)
+   ========================================================================== */
+
+.day-cell.has-lunar {
+  min-height: 50px;
+  padding: 2px 2px 3px;
+}
+
+.day-lunar {
+  font-size: 9.5px;
+  line-height: 1.1;
+  color: var(--text-muted);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: clip;
+  letter-spacing: -0.02em;
+}
+
+.day-lunar.is-term {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.day-lunar.is-first {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.day-hover-popover {
+  position: fixed;
+  z-index: 45;
+  width: 230px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dhp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.dhp-lunar {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.dhp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.dhp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dhp-time {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.dhp-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+}
+
+.dhp-more {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+/* ==========================================================================
+   v2.0.0 — Now Time Line, Next Event Countdown (#9), Linkified Notes (#8),
+            Card Quick Actions (#4) & Task Edit / Overdue Postpone (#5)
+   ========================================================================== */
+
+.next-event-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.now-time-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.now-time-line::before,
+.now-time-line::after {
+  content: '';
+  flex: 1;
+  height: 1.5px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+.now-time-line::before {
+  flex: 0 0 12px;
+}
+
+.now-time-line span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.agenda-card.is-past {
+  opacity: 0.64;
+}
+
+.agenda-card.is-past:hover {
+  opacity: 0.96;
+}
+
+.agenda-card.search-highlight {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.note-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
+.note-link:hover {
+  opacity: 0.85;
+}
+
+.location-map-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--border-strong);
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.location-map-link:hover {
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+.card-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.card-mini-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.55;
+  white-space: nowrap;
+  transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.agenda-card:hover .card-mini-btn {
+  opacity: 1;
+}
+
+.card-mini-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.card-mini-btn svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.task-actions-col {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.backlog-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.postpone-overdue-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.postpone-overdue-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* ==========================================================================
+   v2.0.0 — Natural Language Quick Add Preview (#3)
+   ========================================================================== */
+
+.quick-add-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quick-add-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 9px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.qap-badge {
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.qap-chip {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   v2.0.0 — Global Search Modal (#1)
+   ========================================================================== */
+
+.search-modal-backdrop {
+  align-items: flex-start;
+  padding-top: 28px;
+  z-index: 55;
+}
+
+.search-modal-card {
+  max-width: 540px;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search-modal-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-bar-icon {
+  width: 17px;
+  height: 17px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.search-modal-bar input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.search-remote-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.search-meta-text {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.search-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.search-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.search-result-row:hover {
+  border-color: var(--accent);
+  background: var(--surface-subtle);
+}
+
+.sr-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sr-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.sr-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.sr-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.sr-date {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+/* ==========================================================================
+   v2.0.0 — Tabbed Settings Modal (#11), Theme Picker (#14), Backup (#15)
+   ========================================================================== */
+
+.settings-modal-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 92%;
+}
+
+.settings-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.settings-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.settings-tab-btn.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.theme-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.theme-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.theme-chip-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+}
+
+.theme-chip-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.theme-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.theme-dot-light { background: #f6f5f1; }
+.theme-dot-dark { background: #1d1f23; }
+.theme-dot-midnight { background: #172036; }
+.theme-dot-sage { background: #dce7de; }
+.theme-dot-oled { background: #000000; }
+
+.accent-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 2px;
+}
+
+.accent-swatch-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--sw);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.accent-swatch-btn:hover {
+  transform: scale(1.1);
+}
+
+.accent-swatch-btn.active {
+  border-color: var(--surface);
+  box-shadow: 0 0 0 2px var(--text-primary);
+}
+
+.settings-toggle-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.import-backup-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-backup-box textarea {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  outline: none;
+}
+
+.import-backup-box textarea:focus {
+  border-color: var(--accent);
+}
+
 
 
 

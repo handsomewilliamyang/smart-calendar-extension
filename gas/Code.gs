@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '1.6.0';
+const API_VERSION = '2.0.0';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -115,6 +115,15 @@ function doGet(e) {
       });
     }
 
+    if (action === 'searchEvents') {
+      const q = String(params.q || '').trim();
+      if (!q) {
+        return jsonResponse_({ ok: true, apiVersion: API_VERSION, events: [] });
+      }
+      const matched = searchCalendarEvents_(q);
+      return jsonResponse_({ ok: true, apiVersion: API_VERSION, events: matched });
+    }
+
     throw new Error('未知的 GET action: ' + action);
   } catch (err) {
     return jsonResponse_({ ok: false, error: err.message || String(err) });
@@ -152,6 +161,16 @@ function doPost(e) {
     if (action === 'createTask') {
       const created = createGoogleTask_(body);
       return jsonResponse_({ ok: true, task: created });
+    }
+
+    if (action === 'updateTask') {
+      const updated = updateGoogleTask_(body);
+      return jsonResponse_({ ok: true, task: updated });
+    }
+
+    if (action === 'postponeTasks') {
+      const count = postponeGoogleTasks_(body.items, body.dueDate);
+      return jsonResponse_({ ok: true, updatedCount: count });
     }
 
     if (action === 'toggleTask') {
@@ -824,6 +843,79 @@ function toggleGoogleTask_(taskListId, taskId, completed) {
     completed: updated.status === 'completed',
     status: updated.status
   };
+}
+
+function updateGoogleTask_(payload) {
+  if (!isTasksServiceEnabled_()) {
+    throw new Error('尚未在 GAS 啟用 Tasks API 服務');
+  }
+  const taskListId = payload.taskListId;
+  const taskId = payload.taskId;
+  if (!taskListId || !taskId) {
+    throw new Error('缺少 taskListId 或 taskId');
+  }
+
+  const patch = {};
+  if (payload.title !== undefined) {
+    const cleanTitle = String(payload.title || '').trim();
+    if (!cleanTitle) throw new Error('請輸入待辦事項標題');
+    patch.title = cleanTitle;
+  }
+  if (payload.notes !== undefined) {
+    patch.notes = String(payload.notes || '');
+  }
+  if (payload.dueDate !== undefined) {
+    const d = String(payload.dueDate || '').trim();
+    patch.due = d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? (d + 'T00:00:00.000Z') : null;
+  }
+
+  const updated = Tasks.Tasks.patch(patch, taskListId, taskId);
+  return {
+    id: updated.id,
+    taskListId: taskListId,
+    title: updated.title,
+    notes: updated.notes || '',
+    completed: updated.status === 'completed',
+    dueDate: updated.due ? updated.due.substring(0, 10) : null
+  };
+}
+
+function postponeGoogleTasks_(items, targetDate) {
+  if (!isTasksServiceEnabled_()) {
+    throw new Error('尚未在 GAS 啟用 Tasks API 服務');
+  }
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  const cleanDate = String(targetDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error('無效的目標日期');
+  }
+  const dueIso = cleanDate + 'T00:00:00.000Z';
+  let count = 0;
+  items.slice(0, 50).forEach(function (it) {
+    if (!it || !it.taskListId || !it.taskId) return;
+    try {
+      Tasks.Tasks.patch({ due: dueIso }, String(it.taskListId), String(it.taskId));
+      count++;
+    } catch (e) {}
+  });
+  return count;
+}
+
+function searchCalendarEvents_(query) {
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 180);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 365);
+  const startStr = formatDateKey_(start, tz);
+  const endStr = formatDateKey_(end, tz);
+
+  const payload = getCalendarEvents_(startStr, endStr);
+  const lower = String(query || '').toLowerCase();
+  const matched = (payload.events || []).filter(function (ev) {
+    const hay = ((ev.title || '') + '\n' + (ev.location || '') + '\n' + (ev.description || '') + '\n' + (ev.calendarName || '')).toLowerCase();
+    return hay.indexOf(lower) !== -1;
+  });
+  return matched.slice(0, 60);
 }
 
 function deleteGoogleTask_(taskListId, taskId) {

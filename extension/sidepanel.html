@@ -26,6 +26,12 @@
         </div>
 
         <div class="header-actions">
+          <button id="openSearchBtn" class="icon-btn" title="搜尋行程、帳單與待辦 (/)" aria-label="搜尋">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="9" r="5.5"/>
+              <path d="M13.2 13.2 17 17"/>
+            </svg>
+          </button>
           <a id="openGoogleCalBtn" class="icon-btn" href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" title="直接開啟 Google 日曆" aria-label="開啟 Google 日曆">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4.5" width="14" height="12.5" rx="2"/>
@@ -51,7 +57,7 @@
               <path d="M10 12.5V8M7.5 10.2 10 7.7l2.5 2.5"/>
             </svg>
           </button>
-          <button id="settingsBtn" class="icon-btn" title="連線、外觀與小工具設定" aria-label="設定">
+          <button id="settingsBtn" class="icon-btn" title="連線、外觀與偏好設定" aria-label="設定">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="10" cy="10" r="2.7"/>
               <path d="M16.2 12.1a1.3 1.3 0 0 0 .26 1.43l.05.05a1.55 1.55 0 1 1-2.2 2.2l-.05-.05a1.3 1.3 0 0 0-1.43-.26 1.3 1.3 0 0 0-.78 1.19v.14a1.55 1.55 0 1 1-3.1 0v-.07a1.3 1.3 0 0 0-.85-1.19 1.3 1.3 0 0 0-1.43.26l-.05.05a1.55 1.55 0 1 1-2.2-2.2l.05-.05a1.3 1.3 0 0 0 .26-1.43 1.3 1.3 0 0 0-1.19-.78h-.14a1.55 1.55 0 1 1 0-3.1h.07a1.3 1.3 0 0 0 1.19-.85 1.3 1.3 0 0 0-.26-1.43l-.05-.05a1.55 1.55 0 1 1 2.2-2.2l.05.05a1.3 1.3 0 0 0 1.43.26h.06a1.3 1.3 0 0 0 .78-1.19v-.14a1.55 1.55 0 1 1 3.1 0v.07a1.3 1.3 0 0 0 .78 1.19 1.3 1.3 0 0 0 1.43-.26l.05-.05a1.55 1.55 0 1 1 2.2 2.2l-.05.05a1.3 1.3 0 0 0-.26 1.43v.06a1.3 1.3 0 0 0 1.19.78h.14a1.55 1.55 0 1 1 0 3.1h-.07a1.3 1.3 0 0 0-1.19.78Z"/>
@@ -60,8 +66,8 @@
         </div>
       </div>
 
-      <!-- 今日天氣與氣溫摘要條 -->
-      <button id="weatherBar" class="weather-strip" type="button" title="點擊更改天氣城市">
+      <!-- 今日天氣與氣溫摘要條（點擊展開 36 小時／多日預報詳情） -->
+      <button id="weatherBar" class="weather-strip" type="button" aria-expanded="false" title="點擊展開天氣預報詳情">
         <div class="weather-left">
           <span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
           <span id="weatherTemp" class="weather-temp">--°</span>
@@ -71,8 +77,21 @@
           <span id="weatherRange" class="weather-meta">--° / --°</span>
           <span id="weatherRain" class="weather-meta">💧 --%</span>
           <span id="weatherCity" class="weather-city">台北</span>
+          <span class="weather-chevron" aria-hidden="true">▾</span>
         </div>
       </button>
+
+      <!-- 可展開天氣預報詳情面板（台灣氣象署 36 小時 3 時段 / Open-Meteo 多日預報） -->
+      <div id="weatherDetailDrawer" class="weather-detail-drawer hidden" aria-label="詳細天氣預報">
+        <div class="weather-detail-top">
+          <div class="weather-detail-heading">
+            <span id="weatherDetailTitle" class="weather-detail-title">天氣預報</span>
+            <span id="weatherDetailMeta" class="weather-detail-meta"></span>
+          </div>
+          <button id="openWeatherSettingsBtn" type="button" class="text-btn weather-settings-link">⚙️ 切換地點／來源</button>
+        </div>
+        <div id="weatherDetailPeriods" class="weather-detail-periods"></div>
+      </div>
     </header>
 
     <!-- 示範模式提示條（尚未設定 GAS URL 時顯示） -->
@@ -83,7 +102,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 v1.6，更新後可啟用跨日／重複／提醒</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至最新版，更新後可啟用跨日／重複／提醒／編輯待辦／整年搜尋</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -118,6 +137,7 @@
         <div class="agenda-date-group">
           <h2 id="selectedDateTitle" class="agenda-date-title">12月 9日 週三</h2>
           <span id="selectedDateBadge" class="date-rel-badge">今天</span>
+          <span id="nextEventCountdown" class="next-event-pill hidden"></span>
         </div>
         <button id="openAddModalBtn" class="primary-chip-btn" type="button">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
@@ -170,20 +190,26 @@
         <!-- 空狀態 -->
         <div id="emptyDayState" class="empty-state hidden">
           <p class="empty-title">這一天沒有安排行程</p>
-          <p class="empty-sub">點擊右上角「新增」，或在下方快速輸入待辦事項。</p>
+          <p class="empty-sub">點擊右上角「新增」，或在下方一句話快速輸入待辦或行程。</p>
         </div>
 
-        <!-- 快速新增當天 Task -->
-        <form id="quickTaskForm" class="quick-task-form" autocomplete="off">
-          <span class="quick-task-plus" aria-hidden="true">+</span>
-          <input id="quickTaskInput" type="text" placeholder="快速新增這天的 Google Task，按 Enter 建立…" />
-        </form>
+        <!-- 一句話智慧快速新增（待辦 / 自然語言解析行程與帳單） -->
+        <div class="quick-add-wrap">
+          <form id="quickTaskForm" class="quick-task-form" autocomplete="off">
+            <span class="quick-task-plus" aria-hidden="true">+</span>
+            <input id="quickTaskInput" type="text" placeholder="快速新增待辦，或輸入「明天 14:30 開會 @星巴克」建立行程…" />
+          </form>
+          <div id="quickAddPreview" class="quick-add-preview hidden" aria-live="polite"></div>
+        </div>
 
         <!-- 未排程 / 逾期 Tasks 摺疊區 -->
         <details id="backlogDetails" class="backlog-details hidden">
           <summary class="backlog-summary">
             <span>其他未完成 Tasks（逾期 / 未定日期）</span>
-            <span id="backlogCount" class="pill-count">0</span>
+            <div class="backlog-summary-right">
+              <button id="postponeOverdueBtn" type="button" class="postpone-overdue-btn hidden" title="將所有逾期未完成待辦的截止日移到今天">逾期全移至今天</button>
+              <span id="backlogCount" class="pill-count">0</span>
+            </div>
           </summary>
           <div id="backlogTasksList" class="item-list backlog-list"></div>
         </details>
@@ -191,8 +217,30 @@
     </main>
     </div>
 
+    <!-- 月曆日期滑鼠懸停預覽氣泡 -->
+    <div id="dayHoverPopover" class="day-hover-popover hidden" role="tooltip"></div>
+
     <!-- Toast 提示訊息 -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- 全域搜尋彈窗 (快捷鍵 / 或 Ctrl+K) -->
+    <div id="searchModal" class="modal-backdrop search-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="全域搜尋">
+      <div class="modal-card search-modal-card">
+        <div class="search-modal-bar">
+          <svg class="search-bar-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5"/>
+            <path d="M13.2 13.2 17 17"/>
+          </svg>
+          <input id="globalSearchInput" type="text" placeholder="搜尋行程、帳單、地點、備註或 Tasks…" autocomplete="off" />
+          <button id="remoteSearchBtn" type="button" class="secondary-btn search-remote-btn" title="連線 Google 日曆搜尋前後一年半">搜整年</button>
+          <button id="closeSearchBtn" class="icon-btn" type="button" aria-label="關閉搜尋">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
+        <div id="searchMetaText" class="search-meta-text">輸入關鍵字即時搜尋已快取月份的行程、帳單與待辦</div>
+        <div id="searchResultsList" class="search-results-list"></div>
+      </div>
+    </div>
 
     <!-- 新增行程 / 繳費 / Task / 專屬假日 彈窗 -->
     <div id="addModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
@@ -382,197 +430,269 @@
       </div>
     </div>
 
-    <!-- 設定抽屜 -->
+    <!-- 設定抽屜（v2.0 分頁頁籤式設計） -->
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
-      <div class="modal-card modal-tall">
+      <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v1.9.3</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.0.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
         </div>
 
-        <form id="settingsForm" class="modal-form">
-          <div id="appearanceSectionTitle" class="settings-section-title">外觀與顯示設定（點選即時套用）</div>
+        <div class="settings-tab-bar" role="tablist" aria-label="設定分類">
+          <button type="button" class="settings-tab-btn active" data-settings-tab="appearance" role="tab" aria-selected="true">🎨 外觀</button>
+          <button type="button" class="settings-tab-btn" data-settings-tab="account" role="tab" aria-selected="false">🔗 帳號日曆</button>
+          <button type="button" class="settings-tab-btn" data-settings-tab="weather" role="tab" aria-selected="false">🌤️ 天氣</button>
+          <button type="button" class="settings-tab-btn" data-settings-tab="holidays" role="tab" aria-selected="false">🏮 假期</button>
+        </div>
 
-          <div class="field-row">
+        <form id="settingsForm" class="modal-form settings-tab-form">
+          <!-- 分頁 1：外觀與顯示 -->
+          <div class="settings-tab-panel" data-settings-panel="appearance">
+            <div id="appearanceSectionTitle" class="settings-section-title">外觀與顯示設定（點選即時套用）</div>
+
             <div class="field">
-              <label>介面主題</label>
-              <div class="appearance-segmented" role="group" aria-label="介面主題">
-                <button type="button" class="seg-opt-btn theme-opt-btn" data-theme="light">☀️ 淺色</button>
-                <button type="button" class="seg-opt-btn theme-opt-btn" data-theme="dark">🌙 深色</button>
+              <label>配色主題</label>
+              <div class="theme-picker-grid" role="group" aria-label="配色主題">
+                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="light">
+                  <span class="theme-dot theme-dot-light" aria-hidden="true"></span>暖紙淺色
+                </button>
+                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="dark">
+                  <span class="theme-dot theme-dot-dark" aria-hidden="true"></span>炭黑深色
+                </button>
+                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="midnight">
+                  <span class="theme-dot theme-dot-midnight" aria-hidden="true"></span>深夜靛藍
+                </button>
+                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="sage">
+                  <span class="theme-dot theme-dot-sage" aria-hidden="true"></span>鼠尾草綠
+                </button>
+                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="oled">
+                  <span class="theme-dot theme-dot-oled" aria-hidden="true"></span>純黑 OLED
+                </button>
               </div>
             </div>
-            <div class="field">
-              <label>整體介面大小</label>
-              <div class="appearance-segmented" role="group" aria-label="整體介面大小">
-                <button type="button" class="seg-opt-btn scale-opt-btn" data-scale="normal">標準</button>
-                <button type="button" class="seg-opt-btn scale-opt-btn" data-scale="large">放大</button>
+
+            <div class="field-row">
+              <div class="field">
+                <label>強調色（Accent）</label>
+                <div class="accent-swatch-row" role="group" aria-label="強調色">
+                  <button type="button" class="accent-swatch-btn" data-accent="coral" title="珊瑚紅" style="--sw:#d94f3d"></button>
+                  <button type="button" class="accent-swatch-btn" data-accent="blue" title="鈷藍" style="--sw:#2563eb"></button>
+                  <button type="button" class="accent-swatch-btn" data-accent="emerald" title="翠綠" style="--sw:#059669"></button>
+                  <button type="button" class="accent-swatch-btn" data-accent="violet" title="紫羅蘭" style="--sw:#7c3aed"></button>
+                  <button type="button" class="accent-swatch-btn" data-accent="amber" title="琥珀橘" style="--sw:#d97706"></button>
+                  <button type="button" class="accent-swatch-btn" data-accent="rose" title="玫瑰粉" style="--sw:#e11d48"></button>
+                </div>
+              </div>
+              <div class="field">
+                <label>整體介面大小</label>
+                <div class="appearance-segmented" role="group" aria-label="整體介面大小">
+                  <button type="button" class="seg-opt-btn scale-opt-btn" data-scale="normal">標準</button>
+                  <button type="button" class="seg-opt-btn scale-opt-btn" data-scale="large">放大</button>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div id="androidWidgetSettingsField" class="field hidden">
-            <label>Android 桌面小工具外觀</label>
-            <div class="widget-style-grid" role="group" aria-label="Android 桌面小工具外觀">
-              <button type="button" class="widget-style-card" data-widget-style="glass-dark">
-                <span class="wstyle-swatch wstyle-glass-dark" aria-hidden="true"></span>
-                <span class="wstyle-label">暗色毛玻璃</span>
-              </button>
-              <button type="button" class="widget-style-card" data-widget-style="glass-light">
-                <span class="wstyle-swatch wstyle-glass-light" aria-hidden="true"></span>
-                <span class="wstyle-label">亮色毛玻璃</span>
-              </button>
-              <button type="button" class="widget-style-card" data-widget-style="solid-dark">
-                <span class="wstyle-swatch wstyle-solid-dark" aria-hidden="true"></span>
-                <span class="wstyle-label">實色深色</span>
-              </button>
-              <button type="button" class="widget-style-card" data-widget-style="solid-light">
-                <span class="wstyle-swatch wstyle-solid-light" aria-hidden="true"></span>
-                <span class="wstyle-label">實色淺色</span>
-              </button>
+            <div id="androidWidgetSettingsField" class="field hidden">
+              <label>Android 桌面小工具外觀</label>
+              <div class="widget-style-grid" role="group" aria-label="Android 桌面小工具外觀">
+                <button type="button" class="widget-style-card" data-widget-style="glass-dark">
+                  <span class="wstyle-swatch wstyle-glass-dark" aria-hidden="true"></span>
+                  <span class="wstyle-label">暗色毛玻璃</span>
+                </button>
+                <button type="button" class="widget-style-card" data-widget-style="glass-light">
+                  <span class="wstyle-swatch wstyle-glass-light" aria-hidden="true"></span>
+                  <span class="wstyle-label">亮色毛玻璃</span>
+                </button>
+                <button type="button" class="widget-style-card" data-widget-style="solid-dark">
+                  <span class="wstyle-swatch wstyle-solid-dark" aria-hidden="true"></span>
+                  <span class="wstyle-label">實色深色</span>
+                </button>
+                <button type="button" class="widget-style-card" data-widget-style="solid-light">
+                  <span class="wstyle-swatch wstyle-solid-light" aria-hidden="true"></span>
+                  <span class="wstyle-label">實色淺色</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div class="settings-divider"></div>
-          <div class="settings-section-title">Google Apps Script 後端連線</div>
-          <div class="field">
-            <label for="gasUrlInput">Web App 網址</label>
-            <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
-          </div>
-          <div class="field">
-            <label for="gasTokenInput">API Token（與 Code.gs 設定一致）</label>
-            <div class="password-wrap">
-              <input id="gasTokenInput" type="password" placeholder="你自訂的專屬密鑰" />
-              <button id="toggleTokenVisBtn" type="button" class="text-btn">顯示</button>
-            </div>
-          </div>
+            <div class="settings-divider"></div>
+            <div class="settings-section-title">月曆與桌面提醒偏好</div>
 
-          <div class="settings-btn-row">
-            <button id="testConnBtn" type="button" class="secondary-btn">測試連線</button>
-            <button id="manualScanBillsBtn" type="button" class="secondary-btn">立即掃描 Gmail 帳單</button>
-          </div>
-          <p id="connFeedback" class="helper-text"></p>
-
-          <div class="settings-divider"></div>
-          <div class="settings-section-title">天氣資料來源與地點</div>
-
-          <div class="field">
-            <label>天氣來源</label>
-            <div class="appearance-segmented" role="group" aria-label="天氣資料來源">
-              <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="cwa">🇹🇼 台灣氣象署 (CWA)</button>
-              <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="open-meteo">🌐 Open-Meteo（免金鑰）</button>
-            </div>
-          </div>
-
-          <!-- 台灣中央氣象署 (CWA) 設定 -->
-          <div id="cwaSettingsBlock" class="cwa-settings-block hidden">
             <div class="field">
-              <label for="cwaCitySelect">台灣縣市</label>
-              <select id="cwaCitySelect">
-                <option value="臺北市">臺北市</option>
-                <option value="新北市">新北市</option>
-                <option value="基隆市">基隆市</option>
-                <option value="桃園市">桃園市</option>
-                <option value="新竹市">新竹市</option>
-                <option value="新竹縣">新竹縣</option>
-                <option value="苗栗縣">苗栗縣</option>
-                <option value="臺中市">臺中市</option>
-                <option value="彰化縣">彰化縣</option>
-                <option value="南投縣">南投縣</option>
-                <option value="雲林縣">雲林縣</option>
-                <option value="嘉義市">嘉義市</option>
-                <option value="嘉義縣">嘉義縣</option>
-                <option value="臺南市">臺南市</option>
-                <option value="高雄市">高雄市</option>
-                <option value="屏東縣">屏東縣</option>
-                <option value="宜蘭縣">宜蘭縣</option>
-                <option value="花蓮縣">花蓮縣</option>
-                <option value="臺東縣">臺東縣</option>
-                <option value="澎湖縣">澎湖縣</option>
-                <option value="金門縣">金門縣</option>
-                <option value="連江縣">連江縣</option>
+              <label for="weekStartSelect">每週起始日</label>
+              <select id="weekStartSelect">
+                <option value="0">星期日（日 一 二 三 四 五 六）</option>
+                <option value="1">星期一（一 二 三 四 五 六 日）</option>
               </select>
             </div>
+
+            <div class="settings-toggle-stack">
+              <label class="inline-check">
+                <input id="showLunarToggle" type="checkbox" checked />
+                <span>月曆顯示農曆日期與 24 節氣（立春、冬至、初一十五）</span>
+              </label>
+              <label class="inline-check">
+                <input id="showBadgeToggle" type="checkbox" checked />
+                <span>Chrome 圖示徽章顯示今日待辦數（3 天內有帳單亮紅點）</span>
+              </label>
+              <label class="inline-check">
+                <input id="desktopNotifToggle" type="checkbox" checked />
+                <span>會議前 10 分鐘跳出桌面通知（附「直接加入會議」按鈕）</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 分頁 2：帳號、日曆與備份 -->
+          <div class="settings-tab-panel hidden" data-settings-panel="account">
+            <div class="settings-section-title">Google Apps Script 後端連線</div>
             <div class="field">
-              <label for="cwaApiKeyInput">中央氣象署 API 授權碼（免費申請）</label>
+              <label for="gasUrlInput">Web App 網址</label>
+              <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+            </div>
+            <div class="field">
+              <label for="gasTokenInput">API Token（與 Code.gs 設定一致）</label>
               <div class="password-wrap">
-                <input id="cwaApiKeyInput" type="password" placeholder="CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" />
-                <button id="toggleCwaKeyVisBtn" type="button" class="text-btn">顯示</button>
+                <input id="gasTokenInput" type="password" placeholder="你自訂的專屬密鑰" />
+                <button id="toggleTokenVisBtn" type="button" class="text-btn">顯示</button>
               </div>
             </div>
+
             <div class="settings-btn-row">
-              <button id="testCwaBtn" type="button" class="secondary-btn">測試氣象署連線</button>
-              <a class="text-btn" href="https://opendata.cwa.gov.tw/userLogin" target="_blank" rel="noopener noreferrer">免費申請授權碼 ↗</a>
+              <button id="testConnBtn" type="button" class="secondary-btn">測試連線</button>
+              <button id="manualScanBillsBtn" type="button" class="secondary-btn">立即掃描 Gmail 帳單</button>
             </div>
-            <p id="cwaFeedback" class="helper-text"></p>
+            <p id="connFeedback" class="helper-text"></p>
+
+            <div class="settings-divider"></div>
+            <div class="settings-section-title">顯示的 Google 日曆（自由勾選與改色）</div>
+            <div id="settingsCalendarList" class="cal-settings-list"></div>
+
+            <div class="settings-divider"></div>
+            <div class="settings-section-title">設定備份與跨機還原（JSON）</div>
+            <div class="settings-btn-row">
+              <button id="exportSettingsBtn" type="button" class="secondary-btn">📋 複製設定備份碼</button>
+              <button id="toggleImportBoxBtn" type="button" class="secondary-btn">📥 貼上匯入還原</button>
+            </div>
+            <div id="importBackupBox" class="import-backup-box hidden">
+              <textarea id="importBackupInput" rows="3" placeholder="貼上先前匯出的 Smart Calendar 設定備份碼…"></textarea>
+              <div class="settings-btn-row">
+                <button id="applyImportBackupBtn" type="button" class="primary-btn">套用並還原設定</button>
+              </div>
+            </div>
+            <p id="backupFeedback" class="helper-text"></p>
           </div>
 
-          <!-- Open-Meteo 設定 -->
-          <div id="openMeteoSettingsBlock" class="open-meteo-settings-block">
+          <!-- 分頁 3：天氣來源 -->
+          <div class="settings-tab-panel hidden" data-settings-panel="weather">
+            <div class="settings-section-title">天氣資料來源與地點</div>
+
             <div class="field">
-              <label for="citySearchInput">搜尋城市（中文或英文，例如：台北、台中、Tokyo）</label>
-              <div class="search-row">
-                <input id="citySearchInput" type="text" placeholder="輸入城市名稱…" />
-                <button id="searchCityBtn" type="button" class="secondary-btn">搜尋</button>
+              <label>天氣來源</label>
+              <div class="appearance-segmented" role="group" aria-label="天氣資料來源">
+                <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="cwa">🇹🇼 台灣氣象署 (CWA)</button>
+                <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="open-meteo">🌐 Open-Meteo（免金鑰）</button>
               </div>
-              <div id="cityResults" class="city-results hidden"></div>
             </div>
-            <div class="settings-btn-row">
-              <button id="useGpsBtn" type="button" class="secondary-btn">使用目前位置 (GPS)</button>
-              <span id="currentWeatherLocLabel" class="helper-inline">目前：台北 (25.03, 121.57)</span>
+
+            <!-- 台灣中央氣象署 (CWA) 設定 -->
+            <div id="cwaSettingsBlock" class="cwa-settings-block hidden">
+              <div class="field">
+                <label for="cwaCitySelect">台灣縣市</label>
+                <select id="cwaCitySelect">
+                  <option value="臺北市">臺北市</option>
+                  <option value="新北市">新北市</option>
+                  <option value="基隆市">基隆市</option>
+                  <option value="桃園市">桃園市</option>
+                  <option value="新竹市">新竹市</option>
+                  <option value="新竹縣">新竹縣</option>
+                  <option value="苗栗縣">苗栗縣</option>
+                  <option value="臺中市">臺中市</option>
+                  <option value="彰化縣">彰化縣</option>
+                  <option value="南投縣">南投縣</option>
+                  <option value="雲林縣">雲林縣</option>
+                  <option value="嘉義市">嘉義市</option>
+                  <option value="嘉義縣">嘉義縣</option>
+                  <option value="臺南市">臺南市</option>
+                  <option value="高雄市">高雄市</option>
+                  <option value="屏東縣">屏東縣</option>
+                  <option value="宜蘭縣">宜蘭縣</option>
+                  <option value="花蓮縣">花蓮縣</option>
+                  <option value="臺東縣">臺東縣</option>
+                  <option value="澎湖縣">澎湖縣</option>
+                  <option value="金門縣">金門縣</option>
+                  <option value="連江縣">連江縣</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cwaApiKeyInput">中央氣象署 API 授權碼（免費申請）</label>
+                <div class="password-wrap">
+                  <input id="cwaApiKeyInput" type="password" placeholder="CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" />
+                  <button id="toggleCwaKeyVisBtn" type="button" class="text-btn">顯示</button>
+                </div>
+              </div>
+              <div class="settings-btn-row">
+                <button id="testCwaBtn" type="button" class="secondary-btn">測試氣象署連線</button>
+                <a class="text-btn" href="https://opendata.cwa.gov.tw/userLogin" target="_blank" rel="noopener noreferrer">免費申請授權碼 ↗</a>
+              </div>
+              <p id="cwaFeedback" class="helper-text"></p>
+            </div>
+
+            <!-- Open-Meteo 設定 -->
+            <div id="openMeteoSettingsBlock" class="open-meteo-settings-block">
+              <div class="field">
+                <label for="citySearchInput">搜尋城市（中文或英文，例如：台北、台中、Tokyo）</label>
+                <div class="search-row">
+                  <input id="citySearchInput" type="text" placeholder="輸入城市名稱…" />
+                  <button id="searchCityBtn" type="button" class="secondary-btn">搜尋</button>
+                </div>
+                <div id="cityResults" class="city-results hidden"></div>
+              </div>
+              <div class="settings-btn-row">
+                <button id="useGpsBtn" type="button" class="secondary-btn">使用目前位置 (GPS)</button>
+                <span id="currentWeatherLocLabel" class="helper-inline">目前：台北 (25.03, 121.57)</span>
+              </div>
             </div>
           </div>
 
-          <div class="settings-divider"></div>
-          <div class="settings-section-title">顯示的 Google 日曆（自由勾選）</div>
-          <div id="settingsCalendarList" class="cal-settings-list"></div>
+          <!-- 分頁 4：專屬假期與快捷鍵 -->
+          <div class="settings-tab-panel hidden" data-settings-panel="holidays">
+            <div class="settings-section-title">我的專屬假期（預設 2026–2027 台灣國定假日）</div>
+            <div class="holiday-mgr-bar">
+              <label class="inline-check">
+                <input id="showHolidaysToggle" type="checkbox" checked />
+                <span>黃色圓圈標示專屬假期</span>
+              </label>
+              <button id="restoreHolidaysBtn" type="button" class="text-btn">還原全部預設</button>
+            </div>
 
-          <div class="settings-divider"></div>
-          <div class="settings-section-title">我的專屬假期（預設 2026–2027 台灣國定假日）</div>
-          <div class="holiday-mgr-bar">
-            <label class="inline-check">
-              <input id="showHolidaysToggle" type="checkbox" checked />
-              <span>黃色圓圈標示專屬假期</span>
-            </label>
-            <button id="restoreHolidaysBtn" type="button" class="text-btn">還原全部預設</button>
-          </div>
+            <div class="holiday-inline-add">
+              <input id="inlineHolidayDate" type="date" aria-label="專屬假日日期" />
+              <input id="inlineHolidayName" type="text" placeholder="新增專屬假日名稱（如特休、生日）" />
+              <button id="inlineHolidayAddBtn" type="button" class="secondary-btn">新增</button>
+            </div>
 
-          <div class="holiday-inline-add">
-            <input id="inlineHolidayDate" type="date" aria-label="專屬假日日期" />
-            <input id="inlineHolidayName" type="text" placeholder="新增專屬假日名稱（如特休、生日）" />
-            <button id="inlineHolidayAddBtn" type="button" class="secondary-btn">新增</button>
-          </div>
+            <div id="holidayManagerList" class="holiday-manager-list"></div>
 
-          <div id="holidayManagerList" class="holiday-manager-list"></div>
+            <details id="deletedHolidaysDetails" class="deleted-holidays-details hidden">
+              <summary class="deleted-holidays-summary">
+                <span>已取消的國定假日（點此還原）</span>
+                <span id="deletedHolidaysCount" class="pill-count">0</span>
+              </summary>
+              <div id="deletedHolidaysList" class="holiday-manager-list deleted-list"></div>
+            </details>
 
-          <details id="deletedHolidaysDetails" class="deleted-holidays-details hidden">
-            <summary class="deleted-holidays-summary">
-              <span>已取消的國定假日（點此還原）</span>
-              <span id="deletedHolidaysCount" class="pill-count">0</span>
-            </summary>
-            <div id="deletedHolidaysList" class="holiday-manager-list deleted-list"></div>
-          </details>
-
-          <div class="settings-divider"></div>
-          <div class="settings-section-title">月曆顯示偏好</div>
-          <div class="field">
-            <label for="weekStartSelect">每週起始日</label>
-            <select id="weekStartSelect">
-              <option value="0">星期日（日 一 二 三 四 五 六）</option>
-              <option value="1">星期一（一 二 三 四 五 六 日）</option>
-            </select>
-          </div>
-
-          <div class="shortcut-cheatsheet" aria-label="鍵盤快捷鍵說明">
-            <span class="shortcut-title">鍵盤快捷鍵</span>
-            <div class="shortcut-chips">
-              <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 選日</span>
-              <span><kbd>T</kbd> 今天</span>
-              <span><kbd>N</kbd> 新增</span>
-              <span><kbd>[</kbd><kbd>]</kbd> 換月</span>
-              <span><kbd>R</kbd> 同步</span>
-              <span><kbd>Esc</kbd> 關閉</span>
+            <div class="shortcut-cheatsheet" aria-label="鍵盤快捷鍵說明">
+              <span class="shortcut-title">鍵盤快捷鍵</span>
+              <div class="shortcut-chips">
+                <span><kbd>/</kbd> 搜尋</span>
+                <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 選日</span>
+                <span><kbd>T</kbd> 今天</span>
+                <span><kbd>N</kbd> 新增</span>
+                <span><kbd>[</kbd><kbd>]</kbd> 換月</span>
+                <span><kbd>R</kbd> 同步</span>
+                <span><kbd>Esc</kbd> 關閉</span>
+              </div>
             </div>
           </div>
 
