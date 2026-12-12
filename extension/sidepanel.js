@@ -16,6 +16,9 @@
   const DEFAULT_SETTINGS = {
     gasUrl: '',
     gasToken: '',
+    weatherProvider: 'open-meteo', // 'cwa' | 'open-meteo'
+    cwaApiKey: '',
+    cwaCity: '臺北市',
     weatherCity: '台北',
     weatherLat: 25.033,
     weatherLon: 121.5654,
@@ -167,7 +170,6 @@
 
     selectedDateTitle: document.getElementById('selectedDateTitle'),
     selectedDateBadge: document.getElementById('selectedDateBadge'),
-    selectedDayForecast: document.getElementById('selectedDayForecast'),
     openAddModalBtn: document.getElementById('openAddModalBtn'),
 
     filterPills: Array.from(document.querySelectorAll('.filter-pill')),
@@ -265,6 +267,14 @@
     testConnBtn: document.getElementById('testConnBtn'),
     manualScanBillsBtn: document.getElementById('manualScanBillsBtn'),
     connFeedback: document.getElementById('connFeedback'),
+    weatherProviderBtns: Array.from(document.querySelectorAll('.weather-provider-btn')),
+    cwaSettingsBlock: document.getElementById('cwaSettingsBlock'),
+    openMeteoSettingsBlock: document.getElementById('openMeteoSettingsBlock'),
+    cwaCitySelect: document.getElementById('cwaCitySelect'),
+    cwaApiKeyInput: document.getElementById('cwaApiKeyInput'),
+    toggleCwaKeyVisBtn: document.getElementById('toggleCwaKeyVisBtn'),
+    testCwaBtn: document.getElementById('testCwaBtn'),
+    cwaFeedback: document.getElementById('cwaFeedback'),
     citySearchInput: document.getElementById('citySearchInput'),
     searchCityBtn: document.getElementById('searchCityBtn'),
     cityResults: document.getElementById('cityResults'),
@@ -492,17 +502,24 @@
       if (crossed) syncMonthData({ silent: true });
     };
 
-    // 優先秒開快取天氣（地點相符即刻顯示）
-    if (
-      cachedWeather &&
-      cachedWeather.weather &&
-      Math.abs(Number(cachedWeather.lat) - Number(state.settings.weatherLat)) < 0.01 &&
-      Math.abs(Number(cachedWeather.lon) - Number(state.settings.weatherLon)) < 0.01
-    ) {
-      state.weather = cachedWeather.weather;
-      state.lastWeatherSyncAt = Number(cachedWeather.cachedAt || 0);
-      el.weatherCity.textContent = state.settings.weatherCity || '台北';
-      renderWeather();
+    // 優先秒開快取天氣（來源與地點相符即刻顯示）
+    const activeProvider =
+      state.settings.weatherProvider === 'cwa' && state.settings.cwaApiKey && state.settings.cwaApiKey.trim()
+        ? 'cwa'
+        : 'open-meteo';
+    if (cachedWeather && cachedWeather.weather) {
+      const cachedProvider = cachedWeather.provider || 'open-meteo';
+      const isMatch =
+        cachedProvider === activeProvider &&
+        (activeProvider === 'cwa'
+          ? cachedWeather.city === (state.settings.cwaCity || '臺北市')
+          : Math.abs(Number(cachedWeather.lat) - Number(state.settings.weatherLat)) < 0.01 &&
+            Math.abs(Number(cachedWeather.lon) - Number(state.settings.weatherLon)) < 0.01);
+      if (isMatch) {
+        state.weather = cachedWeather.weather;
+        state.lastWeatherSyncAt = Number(cachedWeather.cachedAt || 0);
+        renderWeather();
+      }
     }
 
     // 優先秒開快取行事曆與 Tasks，再於背景靜默同步最新資料
@@ -937,20 +954,174 @@
   }
 
   /* ========================================================================
-     Weather API (Open-Meteo — Free, No API Key Required, with Local Cache)
+     Weather API (Taiwan CWA 交通部中央氣象署 + Open-Meteo, with Local Cache)
      ====================================================================== */
 
+  function normalizeCwaCounty(name) {
+    const clean = String(name || '臺北市').trim().replace(/^台/, '臺');
+    return clean || '臺北市';
+  }
+
+  function decodeCwaWeather(wxCode, wxDesc) {
+    const code = Number(wxCode);
+    const desc = String(wxDesc || '');
+    if (/雷/.test(desc) || (code >= 15 && code <= 18) || (code >= 21 && code <= 22) || code >= 33) {
+      return { icon: '⛈️', wmo: 95 };
+    }
+    if (/雪/.test(desc) || code === 23 || code === 42) {
+      return { icon: '❄️', wmo: 71 };
+    }
+    if (/雨/.test(desc) || (code >= 8 && code <= 14) || (code >= 19 && code <= 20) || (code >= 29 && code <= 32)) {
+      return { icon: /短暫|陣/.test(desc) ? '🌦️' : '🌧️', wmo: 61 };
+    }
+    if (/霧/.test(desc) || (code >= 24 && code <= 28)) {
+      return { icon: '🌫️', wmo: 45 };
+    }
+    if (code === 1 || /^晴$/.test(desc)) {
+      return { icon: '☀️', wmo: 0 };
+    }
+    if (code === 2 || code === 3 || /晴時多雲|多雲時晴/.test(desc)) {
+      return { icon: '⛅', wmo: 2 };
+    }
+    if (code >= 4 && code <= 7) {
+      return { icon: '☁️', wmo: 3 };
+    }
+    return { icon: '🌤️', wmo: 1 };
+  }
+
+  async function fetchCwaWeatherData(apiKey, rawCounty) {
+    const county = normalizeCwaCounty(rawCounty);
+    const fcUrl =
+      `https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-C0032-001` +
+      `?Authorization=${encodeURIComponent(apiKey)}&locationName=${encodeURIComponent(county)}`;
+
+    const fcResp = await fetch(fcUrl);
+    if (!fcResp.ok) {
+      if (fcResp.status === 401) throw new Error('氣象署授權碼無效 (401)');
+      throw new Error(`氣象署 HTTP ${fcResp.status}`);
+    }
+    const fcJson = await fcResp.json();
+    const loc = fcJson && fcJson.records && Array.isArray(fcJson.records.location)
+      ? fcJson.records.location[0]
+      : null;
+    if (!loc || !Array.isArray(loc.weatherElement)) {
+      throw new Error(`氣象署找不到「${county}」的預報資料`);
+    }
+
+    const elemMap = {};
+    loc.weatherElement.forEach((e) => {
+      elemMap[e.elementName] = e.time || [];
+    });
+
+    const getParam = (name, idx = 0) => {
+      const list = elemMap[name];
+      if (!list || !list[idx] || !list[idx].parameter) return null;
+      return list[idx].parameter;
+    };
+
+    const wxParam = getParam('Wx', 0);
+    const popParam = getParam('PoP', 0);
+    const minParam = getParam('MinT', 0);
+    const maxParam = getParam('MaxT', 0);
+    const ciParam = getParam('CI', 0);
+
+    const wxDesc = (wxParam && wxParam.parameterName) || '多雲';
+    const wxCode = wxParam ? wxParam.parameterValue : '';
+    const pop = popParam && popParam.parameterName !== '' ? Number(popParam.parameterName) : null;
+    const minT = minParam ? Math.round(Number(minParam.parameterName)) : null;
+    const maxT = maxParam ? Math.round(Number(maxParam.parameterName)) : null;
+    const comfort = (ciParam && ciParam.parameterName) || '';
+
+    // 同步嘗試取得署屬氣象站 10 分鐘即時實測氣溫（失敗不阻斷預報顯示）
+    let liveTemp = null;
+    let stationName = '';
+    try {
+      const obsUrl =
+        `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001` +
+        `?Authorization=${encodeURIComponent(apiKey)}`;
+      const obsResp = await fetch(obsUrl);
+      if (obsResp.ok) {
+        const obsJson = await obsResp.json();
+        const stations = (obsJson && obsJson.records && obsJson.records.Station) || [];
+        const matched = stations.find((st) => {
+          const cName = st && st.GeoInfo && st.GeoInfo.CountyName;
+          const temp = st && st.WeatherElement && Number(st.WeatherElement.AirTemperature);
+          return cName === county && !isNaN(temp) && temp > -50 && temp < 60;
+        });
+        if (matched) {
+          liveTemp = Math.round(Number(matched.WeatherElement.AirTemperature));
+          stationName = matched.StationName || '';
+        }
+      }
+    } catch {
+      // ignore live observation failure, fallback to forecast range midpoint
+    }
+
+    const mapped = decodeCwaWeather(wxCode, wxDesc);
+    const currentTemp =
+      liveTemp !== null
+        ? liveTemp
+        : (minT !== null && maxT !== null ? Math.round((minT + maxT) / 2) : (maxT ?? minT ?? 24));
+
+    const dailyByDate = {};
+    if (minT !== null && maxT !== null) {
+      dailyByDate[state.todayKey] = {
+        code: mapped.wmo,
+        max: maxT,
+        min: minT,
+        rain: pop
+      };
+    }
+
+    return {
+      source: 'cwa',
+      city: county,
+      stationName,
+      currentTemp,
+      currentCode: mapped.wmo,
+      customIcon: mapped.icon,
+      customDesc: wxDesc,
+      comfort,
+      dailyByDate
+    };
+  }
+
   async function fetchWeather(force = false) {
-    const { weatherLat, weatherLon, weatherCity } = state.settings;
-    el.weatherCity.textContent = weatherCity || '台北';
+    const useCwa =
+      state.settings.weatherProvider === 'cwa' &&
+      Boolean(state.settings.cwaApiKey && state.settings.cwaApiKey.trim());
+
+    const displayCity = useCwa
+      ? normalizeCwaCounty(state.settings.cwaCity)
+      : (state.settings.weatherCity || '台北');
+    el.weatherCity.textContent = displayCity;
 
     if (!force && state.weather && state.lastWeatherSyncAt && Date.now() - state.lastWeatherSyncAt < WEATHER_TTL_MS) {
       renderWeather();
-      renderSelectedDayForecast();
       return;
     }
 
     try {
+      if (useCwa) {
+        const cwaWeather = await fetchCwaWeatherData(
+          state.settings.cwaApiKey.trim(),
+          state.settings.cwaCity
+        );
+        state.weather = cwaWeather;
+        state.lastWeatherSyncAt = Date.now();
+
+        await storageSet(STORAGE_KEY_WEATHER_CACHE, {
+          provider: 'cwa',
+          city: cwaWeather.city,
+          cachedAt: state.lastWeatherSyncAt,
+          weather: state.weather
+        });
+
+        renderWeather();
+        return;
+      }
+
+      const { weatherLat, weatherLon, weatherCity } = state.settings;
       const url =
         `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(weatherLat)}` +
         `&longitude=${encodeURIComponent(weatherLon)}` +
@@ -977,6 +1148,8 @@
       }
 
       state.weather = {
+        source: 'open-meteo',
+        city: weatherCity || '台北',
         currentTemp: Math.round(data.current.temperature_2m),
         currentCode: data.current.weather_code,
         dailyByDate
@@ -984,6 +1157,7 @@
       state.lastWeatherSyncAt = Date.now();
 
       await storageSet(STORAGE_KEY_WEATHER_CACHE, {
+        provider: 'open-meteo',
         lat: weatherLat,
         lon: weatherLon,
         city: weatherCity,
@@ -992,7 +1166,6 @@
       });
 
       renderWeather();
-      renderSelectedDayForecast();
     } catch (err) {
       console.warn('Weather fetch error:', err);
       if (!state.weather) {
@@ -1018,15 +1191,28 @@
   }
 
   function renderWeather() {
-    el.weatherCity.textContent = state.settings.weatherCity || '台北';
+    const useCwa =
+      state.settings.weatherProvider === 'cwa' &&
+      Boolean(state.settings.cwaApiKey && state.settings.cwaApiKey.trim());
+    el.weatherCity.textContent = useCwa
+      ? normalizeCwaCounty(state.settings.cwaCity)
+      : (state.settings.weatherCity || '台北');
     if (!state.weather) return;
 
     const info = decodeWmoWeather(state.weather.currentCode);
-    const todayForecast = state.weather.dailyByDate[state.todayKey];
+    const todayForecast = state.weather.dailyByDate && state.weather.dailyByDate[state.todayKey];
 
-    el.weatherIcon.textContent = info.icon;
+    el.weatherIcon.textContent = state.weather.customIcon || info.icon;
     el.weatherTemp.textContent = `${state.weather.currentTemp}°`;
-    el.weatherDesc.textContent = info.label;
+    el.weatherDesc.textContent = state.weather.customDesc || info.label;
+
+    if (state.weather.source === 'cwa') {
+      const stationHint = state.weather.stationName ? `（${state.weather.stationName}測站）` : '';
+      const comfortHint = state.weather.comfort ? ` · ${state.weather.comfort}` : '';
+      el.weatherBar.title = `資料來源：交通部中央氣象署${stationHint}${comfortHint}（點擊修改設定）`;
+    } else {
+      el.weatherBar.title = '資料來源：Open-Meteo（點擊更改天氣來源或城市）';
+    }
 
     if (todayForecast) {
       el.weatherRange.textContent = `${todayForecast.max}° / ${todayForecast.min}°`;
@@ -1035,18 +1221,6 @@
           ? `💧 ${todayForecast.rain}%`
           : '';
     }
-  }
-
-  function renderSelectedDayForecast() {
-    if (!state.weather || !state.weather.dailyByDate[state.selectedDateKey]) {
-      el.selectedDayForecast.classList.add('hidden');
-      return;
-    }
-    const f = state.weather.dailyByDate[state.selectedDateKey];
-    const info = decodeWmoWeather(f.code);
-    const rainText = f.rain !== null && f.rain !== undefined ? ` · 💧${f.rain}%` : '';
-    el.selectedDayForecast.textContent = `${info.icon} ${f.min}°–${f.max}°${rainText}`;
-    el.selectedDayForecast.classList.remove('hidden');
   }
 
   /* ========================================================================
@@ -1552,8 +1726,6 @@
       el.selectedDateBadge.className = 'date-rel-badge muted';
     }
 
-    renderSelectedDayForecast();
-
     const dayHolidays = getHolidaysForDate(state.selectedDateKey);
 
     // Filter visible items belonging to selectedDateKey
@@ -1905,19 +2077,21 @@
       if (ev.description && ev.description.trim()) {
         const isExpanded = state.expandedEventIds.has(ev.id);
         const descEl = document.createElement('div');
-        descEl.className = 'card-desc' + (isExpanded ? '' : ' hidden');
+        descEl.className = 'card-desc' + (isExpanded ? '' : ' clamped');
         descEl.textContent = ev.description.trim();
         card.appendChild(descEl);
 
         card.style.cursor = 'pointer';
+        card.title = isExpanded ? '點擊收合長備註' : '點擊展開完整備註';
         card.addEventListener('click', (e) => {
           if (e.target.closest('a') || e.target.closest('button')) return;
           if (state.expandedEventIds.has(ev.id)) {
             state.expandedEventIds.delete(ev.id);
+            descEl.classList.add('clamped');
           } else {
             state.expandedEventIds.add(ev.id);
+            descEl.classList.remove('clamped');
           }
-          descEl.classList.toggle('hidden');
         });
       }
 
@@ -1966,13 +2140,15 @@
         undated.textContent = '無期限';
         meta.appendChild(undated);
       }
-      if (task.notes) {
-        const notesSpan = document.createElement('span');
-        notesSpan.textContent = task.notes;
-        meta.appendChild(notesSpan);
-      }
       if (meta.childNodes.length > 0) {
         content.appendChild(meta);
+      }
+
+      if (task.notes && task.notes.trim()) {
+        const notesEl = document.createElement('div');
+        notesEl.className = 'task-notes';
+        notesEl.textContent = task.notes.trim();
+        content.appendChild(notesEl);
       }
 
       const delBtn = document.createElement('button');
@@ -2770,9 +2946,26 @@
     }
   }
 
+  function renderWeatherProviderUI() {
+    const provider = state.settings.weatherProvider === 'cwa' ? 'cwa' : 'open-meteo';
+    el.weatherProviderBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.provider === provider);
+    });
+    if (el.cwaSettingsBlock) {
+      el.cwaSettingsBlock.classList.toggle('hidden', provider !== 'cwa');
+    }
+    if (el.openMeteoSettingsBlock) {
+      el.openMeteoSettingsBlock.classList.toggle('hidden', provider === 'cwa');
+    }
+  }
+
   function openSettingsModal() {
     el.gasUrlInput.value = state.settings.gasUrl || '';
     el.gasTokenInput.value = state.settings.gasToken || '';
+    el.cwaCitySelect.value = normalizeCwaCounty(state.settings.cwaCity || '臺北市');
+    el.cwaApiKeyInput.value = state.settings.cwaApiKey || '';
+    el.cwaFeedback.textContent = '';
+    el.cwaFeedback.className = 'helper-text';
     el.weekStartSelect.value = String(state.settings.weekStartsOn || 0);
     el.showHolidaysToggle.checked = state.settings.showHolidays !== false;
     el.inlineHolidayDate.value = state.selectedDateKey;
@@ -2784,6 +2977,7 @@
     el.connFeedback.className = 'helper-text';
     updateWeatherLocLabel();
     renderAppearanceSettings();
+    renderWeatherProviderUI();
     renderCalendarFilterUI();
     renderHolidayManager();
     el.settingsModal.classList.remove('hidden');
@@ -2979,10 +3173,36 @@
     );
   }
 
+  async function handleTestCwaConnection() {
+    const apiKey = el.cwaApiKeyInput.value.trim();
+    const county = el.cwaCitySelect.value || '臺北市';
+    if (!apiKey) {
+      el.cwaFeedback.textContent = '請先輸入中央氣象署授權碼（CWA-...）';
+      el.cwaFeedback.className = 'helper-text err';
+      return;
+    }
+
+    el.cwaFeedback.textContent = '連線交通部中央氣象署中…';
+    el.cwaFeedback.className = 'helper-text';
+
+    try {
+      const data = await fetchCwaWeatherData(apiKey, county);
+      const todayFc = data.dailyByDate && data.dailyByDate[state.todayKey];
+      const rangeStr = todayFc ? `（${todayFc.min}°–${todayFc.max}°，降雨 ${todayFc.rain ?? '--'}%）` : '';
+      el.cwaFeedback.textContent = `✅ 連線成功！${data.city} ${data.customIcon} ${data.currentTemp}° ${data.customDesc}${rangeStr}`;
+      el.cwaFeedback.className = 'helper-text ok';
+    } catch (err) {
+      el.cwaFeedback.textContent = '❌ 測試失敗：' + err.message;
+      el.cwaFeedback.className = 'helper-text err';
+    }
+  }
+
   async function handleSettingsSubmit(e) {
     e.preventDefault();
     state.settings.gasUrl = el.gasUrlInput.value.trim();
     state.settings.gasToken = el.gasTokenInput.value.trim();
+    state.settings.cwaCity = normalizeCwaCounty(el.cwaCitySelect.value || '臺北市');
+    state.settings.cwaApiKey = el.cwaApiKeyInput.value.trim();
     state.settings.weekStartsOn = Number(el.weekStartSelect.value) || 0;
     state.settings.showHolidays = el.showHolidaysToggle.checked;
     state.isDemoMode = !isConfigured();
@@ -3417,6 +3637,24 @@
       el.toggleTokenVisBtn.textContent = isPass ? '隱藏' : '顯示';
     });
     el.testConnBtn.addEventListener('click', handleTestConnection);
+
+    // 台灣氣象署 (CWA) / Open-Meteo 天氣來源切換與測試
+    el.weatherProviderBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.settings.weatherProvider = btn.dataset.provider === 'cwa' ? 'cwa' : 'open-meteo';
+        renderWeatherProviderUI();
+      });
+    });
+    el.toggleCwaKeyVisBtn.addEventListener('click', () => {
+      const isPass = el.cwaApiKeyInput.type === 'password';
+      el.cwaApiKeyInput.type = isPass ? 'text' : 'password';
+      el.toggleCwaKeyVisBtn.textContent = isPass ? '隱藏' : '顯示';
+    });
+    el.testCwaBtn.addEventListener('click', handleTestCwaConnection);
+    el.cwaCitySelect.addEventListener('change', () => {
+      state.settings.cwaCity = normalizeCwaCounty(el.cwaCitySelect.value);
+    });
+
     el.manualScanBillsBtn.addEventListener('click', async () => {
       // 先暫存輸入值再執行掃描
       if (el.gasUrlInput.value.trim() && el.gasTokenInput.value.trim()) {

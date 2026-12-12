@@ -232,11 +232,16 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
         views.setTextColor(R.id.widgetEmptyView, theme.secondaryText);
         views.setTextColor(R.id.widgetStatusDot, configured ? Color.parseColor("#22C55E") : Color.parseColor("#F59E0B"));
 
-        // 天氣膠囊
-        String city = settings.optString("weatherCity", "台北");
+        // 天氣膠囊（支援台灣中央氣象署 CWA 與 Open-Meteo）
+        boolean useCwa = "cwa".equals(settings.optString("weatherProvider", "open-meteo"))
+                && !settings.optString("cwaApiKey", "").trim().isEmpty();
+        String city = useCwa
+                ? settings.optString("cwaCity", "臺北市")
+                : settings.optString("weatherCity", "台北");
         JSONObject w = weatherWrap.optJSONObject("weather");
         if (w != null && w.has("currentTemp")) {
-            String icon = StorageHelper.decodeWmoIcon(w.optInt("currentCode", 0));
+            String customIcon = w.optString("customIcon", "");
+            String icon = !customIcon.isEmpty() ? customIcon : StorageHelper.decodeWmoIcon(w.optInt("currentCode", 0));
             long temp = Math.round(w.optDouble("currentTemp", 0));
             views.setTextViewText(R.id.widgetWeatherPill, icon + " " + temp + "° " + city);
         } else {

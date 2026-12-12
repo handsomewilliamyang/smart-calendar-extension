@@ -95,6 +95,16 @@ public final class DataSyncHelper {
 
     public static boolean syncWeather(Context ctx) {
         JSONObject settings = StorageHelper.getJsonObject(ctx, StorageHelper.KEY_SETTINGS);
+        String provider = settings.optString("weatherProvider", "open-meteo");
+        String cwaKey = settings.optString("cwaApiKey", "").trim();
+        if ("cwa".equals(provider) && !cwaKey.isEmpty()) {
+            String county = settings.optString("cwaCity", "臺北市").trim().replaceFirst("^台", "臺");
+            if (county.isEmpty()) county = "臺北市";
+            if (syncCwaWeather(ctx, cwaKey, county)) {
+                return true;
+            }
+        }
+
         double lat = settings.optDouble("weatherLat", 25.033);
         double lon = settings.optDouble("weatherLon", 121.5654);
         String city = settings.optString("weatherCity", "台北");
@@ -135,11 +145,14 @@ public final class DataSyncHelper {
             }
 
             JSONObject weatherObj = new JSONObject();
+            weatherObj.put("source", "open-meteo");
+            weatherObj.put("city", city);
             weatherObj.put("currentTemp", Math.round(current.optDouble("temperature_2m", 0)));
             weatherObj.put("currentCode", current.optInt("weather_code", 0));
             weatherObj.put("dailyByDate", dailyByDate);
 
             JSONObject wrapper = new JSONObject();
+            wrapper.put("provider", "open-meteo");
             wrapper.put("lat", lat);
             wrapper.put("lon", lon);
             wrapper.put("city", city);
@@ -151,6 +164,124 @@ public final class DataSyncHelper {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private static boolean syncCwaWeather(Context ctx, String apiKey, String county) {
+        try {
+            String fcUrl = "https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-C0032-001"
+                    + "?Authorization=" + URLEncoder.encode(apiKey, "UTF-8")
+                    + "&locationName=" + URLEncoder.encode(county, "UTF-8");
+            String fcBody = httpGet(fcUrl);
+            if (fcBody == null || fcBody.isEmpty()) return false;
+
+            JSONObject fcJson = new JSONObject(fcBody);
+            JSONObject records = fcJson.optJSONObject("records");
+            if (records == null) return false;
+            JSONArray locations = records.optJSONArray("location");
+            if (locations == null || locations.length() == 0) return false;
+
+            JSONObject loc = locations.optJSONObject(0);
+            JSONArray elems = loc != null ? loc.optJSONArray("weatherElement") : null;
+            if (elems == null) return false;
+
+            String wxDesc = "多雲";
+            String wxCode = "";
+            int minT = 20;
+            int maxT = 26;
+            int pop = -1;
+
+            for (int i = 0; i < elems.length(); i++) {
+                JSONObject el = elems.optJSONObject(i);
+                if (el == null) continue;
+                String name = el.optString("elementName", "");
+                JSONArray times = el.optJSONArray("time");
+                JSONObject first = (times != null && times.length() > 0) ? times.optJSONObject(0) : null;
+                JSONObject param = first != null ? first.optJSONObject("parameter") : null;
+                if (param == null) continue;
+
+                if ("Wx".equals(name)) {
+                    wxDesc = param.optString("parameterName", "多雲");
+                    wxCode = param.optString("parameterValue", "");
+                } else if ("MinT".equals(name)) {
+                    minT = (int) Math.round(Double.parseDouble(param.optString("parameterName", "20")));
+                } else if ("MaxT".equals(name)) {
+                    maxT = (int) Math.round(Double.parseDouble(param.optString("parameterName", "26")));
+                } else if ("PoP".equals(name)) {
+                    pop = (int) Math.round(Double.parseDouble(param.optString("parameterName", "0")));
+                }
+            }
+
+            // 嘗試讀取署屬氣象站即時氣溫
+            Integer liveTemp = null;
+            try {
+                String obsUrl = "https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001"
+                        + "?Authorization=" + URLEncoder.encode(apiKey, "UTF-8");
+                String obsBody = httpGet(obsUrl);
+                if (obsBody != null && !obsBody.isEmpty()) {
+                    JSONObject obsJson = new JSONObject(obsBody);
+                    JSONObject obsRec = obsJson.optJSONObject("records");
+                    JSONArray stations = obsRec != null ? obsRec.optJSONArray("Station") : null;
+                    if (stations != null) {
+                        for (int i = 0; i < stations.length(); i++) {
+                            JSONObject st = stations.optJSONObject(i);
+                            if (st == null) continue;
+                            JSONObject geo = st.optJSONObject("GeoInfo");
+                            JSONObject we = st.optJSONObject("WeatherElement");
+                            if (geo != null && we != null && county.equals(geo.optString("CountyName", ""))) {
+                                double t = we.optDouble("AirTemperature", -99);
+                                if (t > -50 && t < 60) {
+                                    liveTemp = (int) Math.round(t);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            int currentTemp = liveTemp != null ? liveTemp : Math.round((minT + maxT) / 2.0f);
+            int mappedWmo = mapCwaToWmo(wxCode, wxDesc);
+            String icon = StorageHelper.decodeWmoIcon(mappedWmo);
+
+            JSONObject dailyByDate = new JSONObject();
+            JSONObject todayObj = new JSONObject();
+            todayObj.put("code", mappedWmo);
+            todayObj.put("max", maxT);
+            todayObj.put("min", minT);
+            if (pop >= 0) todayObj.put("rain", pop);
+            dailyByDate.put(StorageHelper.formatDateKey(Calendar.getInstance()), todayObj);
+
+            JSONObject weatherObj = new JSONObject();
+            weatherObj.put("source", "cwa");
+            weatherObj.put("city", county);
+            weatherObj.put("currentTemp", currentTemp);
+            weatherObj.put("currentCode", mappedWmo);
+            weatherObj.put("customIcon", icon);
+            weatherObj.put("customDesc", wxDesc);
+            weatherObj.put("dailyByDate", dailyByDate);
+
+            JSONObject wrapper = new JSONObject();
+            wrapper.put("provider", "cwa");
+            wrapper.put("city", county);
+            wrapper.put("cachedAt", System.currentTimeMillis());
+            wrapper.put("weather", weatherObj);
+
+            StorageHelper.setRaw(ctx, StorageHelper.KEY_WEATHER, wrapper.toString());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static int mapCwaToWmo(String wxCode, String desc) {
+        if (desc.contains("雷")) return 95;
+        if (desc.contains("雪")) return 71;
+        if (desc.contains("雨")) return 61;
+        if (desc.contains("霧")) return 45;
+        if ("1".equals(wxCode) || "晴".equals(desc)) return 0;
+        if ("2".equals(wxCode) || "3".equals(wxCode) || desc.contains("晴")) return 2;
+        return 3;
     }
 
     private static String httpGet(String urlStr) throws Exception {

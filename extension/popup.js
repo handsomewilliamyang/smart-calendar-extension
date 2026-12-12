@@ -4,7 +4,7 @@
   const SETTINGS_KEY = 'smartcal_settings_v1';
 
   function applyPopupSize(scale) {
-    const width = scale === 'large' ? '540px' : '460px';
+    const width = scale === 'large' ? '780px' : '680px';
     document.documentElement.style.width = width;
     document.body.style.width = width;
   }

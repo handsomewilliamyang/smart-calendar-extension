@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Calendar 側邊月曆</title>
   <meta name="description" content="整合 Google 行事曆、Gmail 自動繳費日、Google Tasks 與即時天氣的 Chrome 側邊欄月曆" />
-  <link rel="stylesheet" href="sidepanel.css?v=1.8.1" />
+  <link rel="stylesheet" href="sidepanel.css?v=1.9.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -81,7 +81,8 @@
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
-    <!-- 上半部：Monthly View 月曆視圖 -->
+    <div class="app-body">
+    <!-- 左欄 / 上半部：Monthly View 月曆視圖 -->
     <section class="calendar-section" aria-label="月曆視圖">
       <div id="weekdayRow" class="weekday-row"></div>
       <div id="calendarGrid" class="calendar-grid" role="grid"></div>
@@ -95,13 +96,12 @@
       <div id="calendarFilterDrawer" class="cal-filter-drawer hidden" aria-label="篩選顯示的日曆"></div>
     </section>
 
-    <!-- 下半部：詳細行程、繳費與 Google Tasks -->
+    <!-- 右欄 / 下半部：詳細行程、備註、繳費與 Google Tasks -->
     <main class="agenda-section" aria-label="當日詳細行程">
       <div class="agenda-header">
         <div class="agenda-date-group">
           <h2 id="selectedDateTitle" class="agenda-date-title">12月 9日 週三</h2>
           <span id="selectedDateBadge" class="date-rel-badge">今天</span>
-          <span id="selectedDayForecast" class="day-forecast hidden"></span>
         </div>
         <button id="openAddModalBtn" class="primary-chip-btn" type="button">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
@@ -173,6 +173,7 @@
         </details>
       </div>
     </main>
+    </div>
 
     <!-- Toast 提示訊息 -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
@@ -369,7 +370,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v1.8.1</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v1.9.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -438,18 +439,73 @@
           <p id="connFeedback" class="helper-text"></p>
 
           <div class="settings-divider"></div>
-          <div class="settings-section-title">天氣與氣溫地點</div>
+          <div class="settings-section-title">天氣資料來源與地點</div>
+
           <div class="field">
-            <label for="citySearchInput">搜尋城市（中文或英文，例如：台北、台中、Tokyo）</label>
-            <div class="search-row">
-              <input id="citySearchInput" type="text" placeholder="輸入城市名稱…" />
-              <button id="searchCityBtn" type="button" class="secondary-btn">搜尋</button>
+            <label>天氣來源</label>
+            <div class="appearance-segmented" role="group" aria-label="天氣資料來源">
+              <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="cwa">🇹🇼 台灣氣象署 (CWA)</button>
+              <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="open-meteo">🌐 Open-Meteo（免金鑰）</button>
             </div>
-            <div id="cityResults" class="city-results hidden"></div>
           </div>
-          <div class="settings-btn-row">
-            <button id="useGpsBtn" type="button" class="secondary-btn">使用目前位置 (GPS)</button>
-            <span id="currentWeatherLocLabel" class="helper-inline">目前：台北 (25.03, 121.57)</span>
+
+          <!-- 台灣中央氣象署 (CWA) 設定 -->
+          <div id="cwaSettingsBlock" class="cwa-settings-block hidden">
+            <div class="field">
+              <label for="cwaCitySelect">台灣縣市</label>
+              <select id="cwaCitySelect">
+                <option value="臺北市">臺北市</option>
+                <option value="新北市">新北市</option>
+                <option value="基隆市">基隆市</option>
+                <option value="桃園市">桃園市</option>
+                <option value="新竹市">新竹市</option>
+                <option value="新竹縣">新竹縣</option>
+                <option value="苗栗縣">苗栗縣</option>
+                <option value="臺中市">臺中市</option>
+                <option value="彰化縣">彰化縣</option>
+                <option value="南投縣">南投縣</option>
+                <option value="雲林縣">雲林縣</option>
+                <option value="嘉義市">嘉義市</option>
+                <option value="嘉義縣">嘉義縣</option>
+                <option value="臺南市">臺南市</option>
+                <option value="高雄市">高雄市</option>
+                <option value="屏東縣">屏東縣</option>
+                <option value="宜蘭縣">宜蘭縣</option>
+                <option value="花蓮縣">花蓮縣</option>
+                <option value="臺東縣">臺東縣</option>
+                <option value="澎湖縣">澎湖縣</option>
+                <option value="金門縣">金門縣</option>
+                <option value="連江縣">連江縣</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cwaApiKeyInput">中央氣象署 API 授權碼（免費申請）</label>
+              <div class="password-wrap">
+                <input id="cwaApiKeyInput" type="password" placeholder="CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" />
+                <button id="toggleCwaKeyVisBtn" type="button" class="text-btn">顯示</button>
+              </div>
+            </div>
+            <div class="settings-btn-row">
+              <button id="testCwaBtn" type="button" class="secondary-btn">測試氣象署連線</button>
+              <a class="text-btn" href="https://opendata.cwa.gov.tw/userLogin" target="_blank" rel="noopener noreferrer">免費申請授權碼 ↗</a>
+            </div>
+            <p id="cwaFeedback" class="helper-text"></p>
+          </div>
+
+          <!-- Open-Meteo 設定 -->
+          <div id="openMeteoSettingsBlock" class="open-meteo-settings-block">
+            <div class="field">
+              <label for="citySearchInput">搜尋城市（中文或英文，例如：台北、台中、Tokyo）</label>
+              <div class="search-row">
+                <input id="citySearchInput" type="text" placeholder="輸入城市名稱…" />
+                <button id="searchCityBtn" type="button" class="secondary-btn">搜尋</button>
+              </div>
+              <div id="cityResults" class="city-results hidden"></div>
+            </div>
+            <div class="settings-btn-row">
+              <button id="useGpsBtn" type="button" class="secondary-btn">使用目前位置 (GPS)</button>
+              <span id="currentWeatherLocLabel" class="helper-inline">目前：台北 (25.03, 121.57)</span>
+            </div>
           </div>
 
           <div class="settings-divider"></div>
@@ -513,6 +569,6 @@
     </div>
   </div>
 
-  <script src="sidepanel.js?v=1.8.1"></script>
+  <script src="sidepanel.js?v=1.9.0"></script>
 </body>
 </html>

@@ -12,7 +12,7 @@
 
   function applyPopupSize(scale) {
     if (!IS_POPUP) return;
-    const width = scale === 'large' ? '540px' : '460px';
+    const width = scale === 'large' ? '780px' : '680px';
     document.documentElement.style.width = width;
     document.body.style.width = width;
   }
