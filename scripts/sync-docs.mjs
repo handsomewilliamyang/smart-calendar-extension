@@ -133,6 +133,7 @@ function main() {
   console.log('\nChecking syntax...');
   checkJsSyntax('extension/sidepanel.js');
   checkJsSyntax('extension/background.js');
+  checkJsSyntax('extension/popup.js');
   checkJsSyntax('docs/sidepanel.js');
   checkJsSyntax('shell-extension/shell.js');
   checkJsSyntax('shell-extension/background.js');

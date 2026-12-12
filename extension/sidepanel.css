@@ -124,7 +124,7 @@ body {
 .app-shell {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
   width: 100%;
   overflow: hidden;
 }
@@ -1006,7 +1006,7 @@ body {
 
 .modal-card {
   width: 100%;
-  max-height: 90vh;
+  max-height: 92%;
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -2378,43 +2378,9 @@ a.icon-btn {
   text-overflow: ellipsis;
 }
 
-/* 大字放大顯示模式（Chrome Popup 與 Android App 通用） */
-[data-scale="large"] body {
-  font-size: 14.5px;
-}
-
-[data-scale="large"] .month-title {
-  font-size: 18px;
-}
-
-[data-scale="large"] .weather-strip {
-  padding: 8px 12px;
-  font-size: 13.5px;
-}
-
-[data-scale="large"] .day-cell {
-  min-height: 44px;
-}
-
-[data-scale="large"] .day-number {
-  font-size: 14.5px;
-}
-
-[data-scale="large"] .agenda-date-title {
-  font-size: 16.5px;
-}
-
-[data-scale="large"] .card-title {
-  font-size: 14.5px;
-}
-
-[data-scale="large"] .card-meta,
-[data-scale="large"] .event-time-col {
-  font-size: 12.5px;
-}
-
-[data-scale="large"] .quick-task-form input {
-  font-size: 14px;
+/* 整體介面等比例放大模式（文字、按鈕、圖示、月曆格與彈窗全面同步放大） */
+html[data-scale="large"] {
+  zoom: 1.15;
 }
 
 

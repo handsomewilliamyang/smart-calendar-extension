@@ -3,10 +3,19 @@
 
   const ALLOWED_ORIGIN = 'https://handsomewilliamyang.github.io';
   const APP_BASE_URL = 'https://handsomewilliamyang.github.io/smart-calendar-extension/';
+  const SETTINGS_KEY = 'smartcal_settings_v1';
+  const IS_POPUP = document.body && document.body.dataset.mode === 'popup';
 
   const frame = document.getElementById('appFrame');
   const offlineState = document.getElementById('offlineState');
   const retryBtn = document.getElementById('retryBtn');
+
+  function applyPopupSize(scale) {
+    if (!IS_POPUP) return;
+    const width = scale === 'large' ? '540px' : '460px';
+    document.documentElement.style.width = width;
+    document.body.style.width = width;
+  }
 
   function loadApp() {
     if (!navigator.onLine) {
@@ -18,11 +27,28 @@
     frame.src = `${APP_BASE_URL}?t=${Date.now()}`;
   }
 
+  // 啟動時立即讀取使用者的縮放設定，讓浮動視窗尺寸同步放大/還原
+  if (IS_POPUP && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get([SETTINGS_KEY], (res) => {
+      const saved = res && res[SETTINGS_KEY];
+      if (saved && saved.displayScale) {
+        applyPopupSize(saved.displayScale);
+      }
+    });
+  }
+
   // 安全橋接：只允許自己的 GitHub Pages 網域透過 postMessage 讀寫本機 chrome.storage.local
   window.addEventListener('message', (event) => {
     if (event.origin !== ALLOWED_ORIGIN) return;
     const msg = event.data;
-    if (!msg || !msg.type || !msg.reqId) return;
+    if (!msg || !msg.type) return;
+
+    if (msg.type === 'SMARTCAL_POPUP_SCALE') {
+      applyPopupSize(msg.scale);
+      return;
+    }
+
+    if (!msg.reqId) return;
 
     if (msg.type === 'SMARTCAL_STORAGE_GET' && typeof msg.key === 'string') {
       chrome.storage.local.get([msg.key], (res) => {
@@ -42,6 +68,9 @@
     }
 
     if (msg.type === 'SMARTCAL_STORAGE_SET' && typeof msg.key === 'string') {
+      if (msg.key === SETTINGS_KEY && msg.value && msg.value.displayScale) {
+        applyPopupSize(msg.value.displayScale);
+      }
       chrome.storage.local.set({ [msg.key]: msg.value }, () => {
         if (event.source && typeof event.source.postMessage === 'function') {
           event.source.postMessage(

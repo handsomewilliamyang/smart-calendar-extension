@@ -140,6 +140,8 @@
     scanBillsBtn: document.getElementById('scanBillsBtn'),
     refreshBtn: document.getElementById('refreshBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
+    appearanceSectionTitle: document.getElementById('appearanceSectionTitle'),
+    androidWidgetSettingsField: document.getElementById('androidWidgetSettingsField'),
     themeOptBtns: Array.from(document.querySelectorAll('.theme-opt-btn')),
     scaleOptBtns: Array.from(document.querySelectorAll('.scale-opt-btn')),
     widgetStyleBtns: Array.from(document.querySelectorAll('.widget-style-card')),
@@ -3018,10 +3020,25 @@
   function applyDisplayScale(scale) {
     const normalized = scale === 'large' ? 'large' : 'normal';
     document.documentElement.setAttribute('data-scale', normalized);
+    if (window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage({ type: 'SMARTCAL_POPUP_SCALE', scale: normalized }, '*');
+      } catch {}
+    }
     renderAppearanceSettings();
   }
 
   function renderAppearanceSettings() {
+    const isAndroidApp = Boolean(window.AndroidBridge);
+    if (el.androidWidgetSettingsField) {
+      el.androidWidgetSettingsField.classList.toggle('hidden', !isAndroidApp);
+    }
+    if (el.appearanceSectionTitle) {
+      el.appearanceSectionTitle.textContent = isAndroidApp
+        ? '外觀與小工具設定（點選即時套用）'
+        : '外觀與顯示設定（點選即時套用）';
+    }
+
     const activeTheme = state.settings.theme === 'dark' ? 'dark' : 'light';
     const activeScale = state.settings.displayScale === 'large' ? 'large' : 'normal';
     const activeWidgetStyle = state.settings.widgetStyle || 'glass-dark';
@@ -3208,7 +3225,7 @@
         state.settings.displayScale = btn.dataset.scale === 'large' ? 'large' : 'normal';
         applyDisplayScale(state.settings.displayScale);
         await storageSet(STORAGE_KEY_SETTINGS, state.settings);
-        showToast(state.settings.displayScale === 'large' ? '已切換為「大字放大」顯示' : '已切換為「標準」顯示');
+        showToast(state.settings.displayScale === 'large' ? '整體介面已切換為「放大」' : '整體介面已切換為「標準」');
       });
     });
 
