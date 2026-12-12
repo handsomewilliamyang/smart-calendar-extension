@@ -68,6 +68,20 @@ function parseMinutes(hhmm) {
   return h * 60 + m;
 }
 
+function formatBadgeTime(hhmm) {
+  if (!hhmm || typeof hhmm !== 'string') return '';
+  return hhmm.replace(/^0(\d:\d\d)$/, '$1');
+}
+
+function formatRelMinutes(diff) {
+  if (diff <= 0) return '進行中';
+  if (diff === 1) return '即將開始';
+  if (diff < 60) return `${diff} 分鐘後`;
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  return m > 0 ? `${h} 小時 ${m} 分後` : `${h} 小時後`;
+}
+
 async function updateBadgeAndReminders() {
   if (!chrome.storage || !chrome.storage.local) return;
   const store = await chrome.storage.local.get([
@@ -91,9 +105,11 @@ async function updateBadgeAndReminders() {
   );
   const allTasks = Array.isArray(cache && cache.tasks) ? cache.tasks : [];
 
-  // 1. 工具列圖示徽章（今日待處理數 + 3 天內帳單紅燈提醒）
   let todayRemainingCount = 0;
+  let todayTaskCount = 0;
   let urgentBillSoon = false;
+  let nextTimedEvent = null;
+  let ongoingTimedEvent = null;
 
   for (const ev of allEvents) {
     const startKey = ev.startDate;
@@ -105,11 +121,22 @@ async function updateBadgeAndReminders() {
       if (ev.isAllDay || !ev.startTime) {
         todayRemainingCount++;
       } else {
-        const endM = parseMinutes(ev.endTime);
         const startM = parseMinutes(ev.startTime);
+        const endM = parseMinutes(ev.endTime);
         const cutoff = endM !== null ? endM : (startM !== null ? startM + 60 : 1440);
         if (cutoff >= nowMins) {
           todayRemainingCount++;
+        }
+        if (startM !== null) {
+          if (startM >= nowMins) {
+            if (!nextTimedEvent || startM < nextTimedEvent.startM) {
+              nextTimedEvent = { ev, startM };
+            }
+          } else if (cutoff > nowMins) {
+            if (!ongoingTimedEvent || startM < ongoingTimedEvent.startM) {
+              ongoingTimedEvent = { ev, startM };
+            }
+          }
         }
       }
     }
@@ -117,13 +144,42 @@ async function updateBadgeAndReminders() {
 
   for (const t of allTasks) {
     if (t && !t.completed && t.dueDate && t.dueDate <= todayKey) {
+      todayTaskCount++;
       todayRemainingCount++;
     }
   }
 
+  const featuredEvent = nextTimedEvent || ongoingTimedEvent;
+
   if (chrome.action && chrome.action.setBadgeText) {
     if (settings.showBadge === false) {
       chrome.action.setBadgeText({ text: '' });
+      if (chrome.action.setTitle) {
+        chrome.action.setTitle({ title: 'Smart Calendar 智慧月曆' });
+      }
+    } else if (featuredEvent) {
+      const ev = featuredEvent.ev;
+      const diff = featuredEvent.startM - nowMins;
+      const badgeTime = formatBadgeTime(ev.startTime);
+      const isSoon = diff >= 0 && diff <= 30;
+      chrome.action.setBadgeText({ text: badgeTime });
+      chrome.action.setBadgeBackgroundColor({
+        color: urgentBillSoon || isSoon ? '#dc2626' : '#2563eb'
+      });
+      if (chrome.action.setBadgeTextColor) {
+        chrome.action.setBadgeTextColor({ color: '#ffffff' });
+      }
+      if (chrome.action.setTitle) {
+        const lines = [
+          `${ev.startTime} ${ev.title || '(無標題)'}（${formatRelMinutes(diff)}）`
+        ];
+        if (ev.location) lines.push(`📍 ${ev.location}`);
+        if (todayRemainingCount > 1 || todayTaskCount > 0) {
+          lines.push(`今日尚餘 ${todayRemainingCount} 項待處理`);
+        }
+        if (urgentBillSoon) lines.push('💳 3 天內有帳單即將到期');
+        chrome.action.setTitle({ title: lines.join('\n') });
+      }
     } else if (todayRemainingCount > 0 || urgentBillSoon) {
       const badgeText = todayRemainingCount > 99
         ? '99+'
@@ -135,12 +191,20 @@ async function updateBadgeAndReminders() {
       if (chrome.action.setBadgeTextColor) {
         chrome.action.setBadgeTextColor({ color: '#ffffff' });
       }
+      if (chrome.action.setTitle) {
+        const lines = ['Smart Calendar 智慧月曆'];
+        if (todayRemainingCount > 0) lines.push(`今日尚餘 ${todayRemainingCount} 項行程／待辦`);
+        if (urgentBillSoon) lines.push('💳 3 天內有帳單即將到期');
+        chrome.action.setTitle({ title: lines.join('\n') });
+      }
     } else {
       chrome.action.setBadgeText({ text: '' });
+      if (chrome.action.setTitle) {
+        chrome.action.setTitle({ title: 'Smart Calendar 智慧月曆（今日無剩餘行程）' });
+      }
     }
   }
 
-  // 2. 桌面會議提醒（預設會議前 10 分鐘，或依行程設定之提醒時間）
   if (settings.desktopNotifications === false || !chrome.notifications) return;
 
   const notifiedMap = (store[STORAGE_KEY_NOTIFIED] && typeof store[STORAGE_KEY_NOTIFIED] === 'object')
