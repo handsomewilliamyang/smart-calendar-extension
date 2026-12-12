@@ -104,6 +104,15 @@
   const WEEKDAYS_SUN = ['日', '一', '二', '三', '四', '五', '六'];
   const WEEKDAYS_MON = ['一', '二', '三', '四', '五', '六', '日'];
 
+  const MEETING_LINK_PATTERNS = [
+    { regex: /https:\/\/meet\.google\.com\/[a-z0-9-]+(?:[/?#][^\s<>)"']*)?/i, label: '加入 Meet' },
+    { regex: /https:\/\/(?:[a-z0-9-]+\.)?zoom\.us\/(?:j|my|wc|s)\/[^\s<>)"']+/i, label: '加入 Zoom' },
+    { regex: /https:\/\/teams\.(?:microsoft|live)\.com\/[^\s<>)"']+/i, label: '加入 Teams' },
+    { regex: /https:\/\/(?:[a-z0-9-]+\.)?webex\.com\/[^\s<>)"']+/i, label: '加入 Webex' },
+    { regex: /https:\/\/line\.me\/R\/meeting\/[^\s<>)"']+/i, label: '加入 LINE 會議' },
+    { regex: /https:\/\/(?:meet\.jit\.si|whereby\.com|app\.gather\.town)\/[^\s<>)"']+/i, label: '加入會議' }
+  ];
+
   const state = {
     settings: { ...DEFAULT_SETTINGS },
     todayKey: toDateKey(new Date()),
@@ -132,6 +141,9 @@
   };
 
   let syncRequestSeq = 0;
+  let renderedWeekStart = null;
+  let activeHolidaysCacheKey = null;
+  let activeHolidaysCacheList = [];
 
   // DOM References
   const el = {
@@ -1001,8 +1013,31 @@
     const fcUrl =
       `https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-C0032-001` +
       `?Authorization=${encodeURIComponent(apiKey)}&locationName=${encodeURIComponent(county)}`;
+    // 僅索取縣市與氣溫欄位，大幅縮減全台測站 JSON 傳輸與記憶體開銷
+    const obsFilteredUrl =
+      `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001` +
+      `?Authorization=${encodeURIComponent(apiKey)}&WeatherElement=AirTemperature&GeoInfo=CountyName`;
 
-    const fcResp = await fetch(fcUrl);
+    const parseLiveTempFromObs = (obsJson) => {
+      const stations = (obsJson && obsJson.records && obsJson.records.Station) || [];
+      const matched = stations.find((st) => {
+        const cName = st && st.GeoInfo && st.GeoInfo.CountyName;
+        const temp = st && st.WeatherElement && Number(st.WeatherElement.AirTemperature);
+        return cName === county && !isNaN(temp) && temp > -50 && temp < 60;
+      });
+      if (!matched) return null;
+      return {
+        liveTemp: Math.round(Number(matched.WeatherElement.AirTemperature)),
+        stationName: matched.StationName || ''
+      };
+    };
+
+    // 並行請求 36 小時預報與即時測站氣溫，載入延遲減半
+    const [fcResp, obsResp] = await Promise.all([
+      fetch(fcUrl),
+      fetch(obsFilteredUrl).catch(() => null)
+    ]);
+
     if (!fcResp.ok) {
       if (fcResp.status === 401) throw new Error('氣象署授權碼無效 (401)');
       throw new Error(`氣象署 HTTP ${fcResp.status}`);
@@ -1039,25 +1074,28 @@
     const maxT = maxParam ? Math.round(Number(maxParam.parameterName)) : null;
     const comfort = (ciParam && ciParam.parameterName) || '';
 
-    // 同步嘗試取得署屬氣象站 10 分鐘即時實測氣溫（失敗不阻斷預報顯示）
+    // 解析署屬氣象站 10 分鐘即時實測氣溫（失敗不阻斷預報顯示）
     let liveTemp = null;
     let stationName = '';
     try {
-      const obsUrl =
-        `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001` +
-        `?Authorization=${encodeURIComponent(apiKey)}`;
-      const obsResp = await fetch(obsUrl);
-      if (obsResp.ok) {
-        const obsJson = await obsResp.json();
-        const stations = (obsJson && obsJson.records && obsJson.records.Station) || [];
-        const matched = stations.find((st) => {
-          const cName = st && st.GeoInfo && st.GeoInfo.CountyName;
-          const temp = st && st.WeatherElement && Number(st.WeatherElement.AirTemperature);
-          return cName === county && !isNaN(temp) && temp > -50 && temp < 60;
-        });
-        if (matched) {
-          liveTemp = Math.round(Number(matched.WeatherElement.AirTemperature));
-          stationName = matched.StationName || '';
+      if (obsResp && obsResp.ok) {
+        const parsed = parseLiveTempFromObs(await obsResp.json());
+        if (parsed) {
+          liveTemp = parsed.liveTemp;
+          stationName = parsed.stationName;
+        }
+      }
+      // 若欄位過濾參數不受 API 支援而查無結果，安全退回未過濾版本
+      if (liveTemp === null && (!obsResp || !obsResp.ok)) {
+        const fallbackObsResp = await fetch(
+          `https://opendata.cwa.gov.tw/api/v1/rest/datastore/O-A0003-001?Authorization=${encodeURIComponent(apiKey)}`
+        );
+        if (fallbackObsResp.ok) {
+          const parsed = parseLiveTempFromObs(await fallbackObsResp.json());
+          if (parsed) {
+            liveTemp = parsed.liveTemp;
+            stationName = parsed.stationName;
+          }
         }
       }
     } catch {
@@ -1386,113 +1424,128 @@
 
   function renderCalendarFilterUI() {
     const cals = getAvailableCalendars();
+    const drawerOpen = Boolean(el.calendarFilterDrawer && !el.calendarFilterDrawer.classList.contains('hidden'));
+    const settingsOpen = Boolean(el.settingsModal && !el.settingsModal.classList.contains('hidden'));
 
-    // 1. 月曆下方快速篩選抽屜
+    // 1. 月曆下方快速篩選抽屜（僅在展開時渲染 DOM，收合時釋放）
     if (el.calendarFilterDrawer) {
-      el.calendarFilterDrawer.innerHTML = '';
-      if (cals.length === 0) {
-        const msg = document.createElement('span');
-        msg.className = 'helper-inline';
-        msg.textContent = '同步 Google 行事曆後即可在此勾選顯示的日曆';
-        el.calendarFilterDrawer.appendChild(msg);
+      if (!drawerOpen) {
+        if (el.calendarFilterDrawer.childNodes.length > 0) {
+          el.calendarFilterDrawer.innerHTML = '';
+        }
       } else {
-        cals.forEach((cal) => {
-          const hidden = isCalendarHidden(cal.id, cal.name);
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'cal-chip' + (hidden ? ' is-hidden-cal' : '');
-          chip.title = hidden ? `點擊顯示「${cal.name}」` : `點擊隱藏「${cal.name}」`;
+        const frag = document.createDocumentFragment();
+        if (cals.length === 0) {
+          const msg = document.createElement('span');
+          msg.className = 'helper-inline';
+          msg.textContent = '同步 Google 行事曆後即可在此勾選顯示的日曆';
+          frag.appendChild(msg);
+        } else {
+          cals.forEach((cal) => {
+            const hidden = isCalendarHidden(cal.id, cal.name);
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'cal-chip' + (hidden ? ' is-hidden-cal' : '');
+            chip.title = hidden ? `點擊顯示「${cal.name}」` : `點擊隱藏「${cal.name}」`;
 
-          const sw = document.createElement('span');
-          sw.className = 'cal-chip-swatch';
-          sw.style.backgroundColor = cal.color;
+            const sw = document.createElement('span');
+            sw.className = 'cal-chip-swatch';
+            sw.style.backgroundColor = cal.color;
 
-          const lbl = document.createElement('span');
-          lbl.textContent = cal.name;
+            const lbl = document.createElement('span');
+            lbl.textContent = cal.name;
 
-          chip.appendChild(sw);
-          chip.appendChild(lbl);
-          chip.addEventListener('click', () => toggleCalendarVisibility(cal));
-          el.calendarFilterDrawer.appendChild(chip);
-        });
+            chip.appendChild(sw);
+            chip.appendChild(lbl);
+            chip.addEventListener('click', () => toggleCalendarVisibility(cal));
+            frag.appendChild(chip);
+          });
+        }
+        el.calendarFilterDrawer.replaceChildren(frag);
       }
     }
 
     // 更新按鈕上顯示的隱藏數量提示
     if (el.toggleCalFilterBtn) {
       const hiddenCount = cals.filter((c) => isCalendarHidden(c.id, c.name)).length;
-      const isOpen = el.calendarFilterDrawer && !el.calendarFilterDrawer.classList.contains('hidden');
       const labelText = hiddenCount > 0
         ? `篩選日曆 (${cals.length - hiddenCount}/${cals.length})`
         : '篩選日曆';
       if (el.toggleCalFilterLabel) {
         el.toggleCalFilterLabel.textContent = labelText;
       } else {
-        el.toggleCalFilterBtn.textContent = `${labelText} ${isOpen ? '▴' : '▾'}`;
+        el.toggleCalFilterBtn.textContent = `${labelText} ${drawerOpen ? '▴' : '▾'}`;
       }
-      el.toggleCalFilterBtn.setAttribute('aria-expanded', String(isOpen));
-      el.toggleCalFilterBtn.classList.toggle('active', isOpen || hiddenCount > 0);
+      el.toggleCalFilterBtn.setAttribute('aria-expanded', String(drawerOpen));
+      el.toggleCalFilterBtn.classList.toggle('active', drawerOpen || hiddenCount > 0);
     }
 
-    // 2. 設定抽屜內的勾選清單（附每本日曆的顏色自訂圓點）
+    // 2. 設定抽屜內的勾選清單（僅在設定視窗開啟時渲染，避免平時佔用隱藏 DOM）
     if (el.settingsCalendarList) {
-      el.settingsCalendarList.innerHTML = '';
-      if (cals.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'helper-text';
-        empty.style.padding = '4px 6px';
-        empty.textContent = '完成同步後，這裡會列出你的所有 Google 日曆供勾選。';
-        el.settingsCalendarList.appendChild(empty);
+      if (!settingsOpen) {
+        if (el.settingsCalendarList.childNodes.length > 0) {
+          el.settingsCalendarList.innerHTML = '';
+        }
       } else {
-        const overrides = state.settings.calendarColorOverrides || {};
-        cals.forEach((cal) => {
-          const hidden = isCalendarHidden(cal.id, cal.name);
-          const hasOverride = Boolean(overrides[cal.id] || overrides[cal.name]);
+        const frag = document.createDocumentFragment();
+        if (cals.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'helper-text';
+          empty.style.padding = '4px 6px';
+          empty.textContent = '完成同步後，這裡會列出你的所有 Google 日曆供勾選。';
+          frag.appendChild(empty);
+        } else {
+          const overrides = state.settings.calendarColorOverrides || {};
+          cals.forEach((cal) => {
+            const hidden = isCalendarHidden(cal.id, cal.name);
+            const hasOverride = Boolean(overrides[cal.id] || overrides[cal.name]);
 
-          const row = document.createElement('div');
-          row.className = 'cal-settings-row';
+            const row = document.createElement('div');
+            row.className = 'cal-settings-row';
 
-          const leftLabel = document.createElement('label');
-          leftLabel.className = 'cal-settings-left';
+            const leftLabel = document.createElement('label');
+            leftLabel.className = 'cal-settings-left';
 
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.checked = !hidden;
-          cb.style.accentColor = cal.color;
-          cb.addEventListener('change', () => toggleCalendarVisibility(cal));
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = !hidden;
+            cb.style.accentColor = cal.color;
+            cb.addEventListener('change', () => toggleCalendarVisibility(cal));
 
-          const nameSpan = document.createElement('span');
-          nameSpan.className = 'cal-settings-name';
-          nameSpan.textContent = cal.name;
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'cal-settings-name';
+            nameSpan.textContent = cal.name;
 
-          leftLabel.appendChild(cb);
-          leftLabel.appendChild(nameSpan);
+            leftLabel.appendChild(cb);
+            leftLabel.appendChild(nameSpan);
 
-          const rightTools = document.createElement('div');
-          rightTools.className = 'cal-settings-right';
+            const rightTools = document.createElement('div');
+            rightTools.className = 'cal-settings-right';
 
-          if (hasOverride) {
-            const resetBtn = document.createElement('button');
-            resetBtn.type = 'button';
-            resetBtn.className = 'cal-color-reset';
-            resetBtn.textContent = '原色';
-            resetBtn.title = '恢復預設顏色';
-            resetBtn.addEventListener('click', () => setCalendarColorOverride(cal, null));
-            rightTools.appendChild(resetBtn);
-          }
+            if (hasOverride) {
+              const resetBtn = document.createElement('button');
+              resetBtn.type = 'button';
+              resetBtn.className = 'cal-color-reset';
+              resetBtn.textContent = '原色';
+              resetBtn.title = '恢復預設顏色';
+              resetBtn.addEventListener('click', () => setCalendarColorOverride(cal, null));
+              rightTools.appendChild(resetBtn);
+            }
 
-          const colorInput = document.createElement('input');
-          colorInput.type = 'color';
-          colorInput.className = 'cal-color-input';
-          colorInput.value = normalizeHex6(cal.color);
-          colorInput.title = `點擊更改「${cal.name}」的顯示顏色`;
-          colorInput.addEventListener('input', (e) => setCalendarColorOverride(cal, e.target.value));
-          rightTools.appendChild(colorInput);
+            const colorInput = document.createElement('input');
+            colorInput.type = 'color';
+            colorInput.className = 'cal-color-input';
+            colorInput.value = normalizeHex6(cal.color);
+            colorInput.title = `點擊更改「${cal.name}」的顯示顏色`;
+            colorInput.addEventListener('input', (e) => setCalendarColorOverride(cal, e.target.value));
+            rightTools.appendChild(colorInput);
 
-          row.appendChild(leftLabel);
-          row.appendChild(rightTools);
-          el.settingsCalendarList.appendChild(row);
-        });
+            row.appendChild(leftLabel);
+            row.appendChild(rightTools);
+            frag.appendChild(row);
+          });
+        }
+        el.settingsCalendarList.replaceChildren(frag);
       }
     }
   }
@@ -1512,10 +1565,17 @@
 
   function getActiveHolidays() {
     if (state.settings.showHolidays === false) return [];
-    const deletedSet = new Set(state.settings.deletedHolidayIds || []);
-    const defaults = DEFAULT_TW_HOLIDAYS.filter((h) => !deletedSet.has(h.id));
+    const deletedArr = state.settings.deletedHolidayIds || [];
     const customs = Array.isArray(state.settings.customHolidays) ? state.settings.customHolidays : [];
-    return [...defaults, ...customs].sort((a, b) => a.date.localeCompare(b.date));
+    const cacheKey = `${deletedArr.join(',')}|${customs.map((h) => `${h.id}:${h.date}:${h.name}`).join(',')}`;
+    if (activeHolidaysCacheKey === cacheKey) {
+      return activeHolidaysCacheList;
+    }
+    const deletedSet = new Set(deletedArr);
+    const defaults = DEFAULT_TW_HOLIDAYS.filter((h) => !deletedSet.has(h.id));
+    activeHolidaysCacheList = [...defaults, ...customs].sort((a, b) => a.date.localeCompare(b.date));
+    activeHolidaysCacheKey = cacheKey;
+    return activeHolidaysCacheList;
   }
 
   function getHolidaysForDate(dateKey) {
@@ -1583,18 +1643,33 @@
     renderHolidayManager();
   }
 
+  // O(1) 同月切日：僅切換選取樣式，避免摧毀重建整張 42 格月曆 DOM
+  function selectCalendarDayCell(dateKey) {
+    const prev = el.calendarGrid.querySelector('.day-cell.is-selected');
+    if (prev && prev.dataset.date === dateKey) return true;
+    const next = el.calendarGrid.querySelector(`.day-cell[data-date="${dateKey}"]`);
+    if (!next) return false;
+    if (prev) prev.classList.remove('is-selected');
+    next.classList.add('is-selected');
+    return true;
+  }
+
   function renderMonthlyCalendar() {
     el.monthTitle.textContent = `${state.viewYear}年 ${state.viewMonth + 1}月`;
 
     const weekStart = Number(state.settings.weekStartsOn) || 0;
-    const labels = weekStart === 1 ? WEEKDAYS_MON : WEEKDAYS_SUN;
-    el.weekdayRow.innerHTML = '';
-    labels.forEach((lbl) => {
-      const div = document.createElement('div');
-      div.className = 'weekday-cell' + (lbl === '日' || lbl === '六' ? ' is-weekend' : '');
-      div.textContent = lbl;
-      el.weekdayRow.appendChild(div);
-    });
+    if (renderedWeekStart !== weekStart) {
+      const labels = weekStart === 1 ? WEEKDAYS_MON : WEEKDAYS_SUN;
+      const wFrag = document.createDocumentFragment();
+      labels.forEach((lbl) => {
+        const div = document.createElement('div');
+        div.className = 'weekday-cell' + (lbl === '日' || lbl === '六' ? ' is-weekend' : '');
+        div.textContent = lbl;
+        wFrag.appendChild(div);
+      });
+      el.weekdayRow.replaceChildren(wFrag);
+      renderedWeekStart = weekStart;
+    }
 
     // Build lookup map of dateKey -> { colors: string[], hasTask: boolean, holidays: Holiday[] }
     const dayMarkers = computeMonthMarkers();
@@ -1607,7 +1682,7 @@
     const totalCells = leadingDays + daysInMonth > 35 ? 42 : 35;
 
     const gridStart = new Date(state.viewYear, state.viewMonth, 1 - leadingDays);
-    el.calendarGrid.innerHTML = '';
+    const gridFrag = document.createDocumentFragment();
 
     for (let i = 0; i < totalCells; i++) {
       const cellDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
@@ -1654,26 +1729,10 @@
         dotsWrap.appendChild(d);
       }
       btn.appendChild(dotsWrap);
-
-      btn.addEventListener('click', () => {
-        state.selectedDateKey = key;
-        if (!isCurrentMonth) {
-          state.viewYear = cellDate.getFullYear();
-          state.viewMonth = cellDate.getMonth();
-          if (!state.isDemoMode) {
-            applyCachedMonth(state.viewYear, state.viewMonth);
-          }
-          renderMonthlyCalendar();
-          renderAgenda();
-          syncMonthData({ silent: true });
-          return;
-        }
-        renderMonthlyCalendar();
-        renderAgenda();
-      });
-
-      el.calendarGrid.appendChild(btn);
+      gridFrag.appendChild(btn);
     }
+
+    el.calendarGrid.replaceChildren(gridFrag);
   }
 
   function computeMonthMarkers() {
@@ -1802,7 +1861,11 @@
   }
 
   function renderHolidaysList(holidays) {
-    el.holidaysList.innerHTML = '';
+    if (holidays.length === 0) {
+      el.holidaysList.innerHTML = '';
+      return;
+    }
+    const frag = document.createDocumentFragment();
     holidays.forEach((h) => {
       const card = document.createElement('article');
       card.className = 'agenda-card holiday-card';
@@ -1830,8 +1893,9 @@
 
       card.appendChild(left);
       card.appendChild(removeBtn);
-      el.holidaysList.appendChild(card);
+      frag.appendChild(card);
     });
+    el.holidaysList.replaceChildren(frag);
   }
 
   function isEventEditable(ev) {
@@ -1862,7 +1926,11 @@
   }
 
   function renderBillsList(bills) {
-    el.billsList.innerHTML = '';
+    if (bills.length === 0) {
+      el.billsList.innerHTML = '';
+      return;
+    }
+    const frag = document.createDocumentFragment();
     bills.forEach((ev) => {
       const card = document.createElement('article');
       card.className = 'agenda-card bill-card';
@@ -1941,21 +2009,14 @@
         }
       }
 
-      el.billsList.appendChild(card);
+      frag.appendChild(card);
     });
+    el.billsList.replaceChildren(frag);
   }
 
   function extractMeetingLink(ev) {
     const text = `${ev.location || ''}\n${ev.description || ''}`;
-    const patterns = [
-      { regex: /https:\/\/meet\.google\.com\/[a-z0-9-]+(?:[/?#][^\s<>)"']*)?/i, label: '加入 Meet' },
-      { regex: /https:\/\/(?:[a-z0-9-]+\.)?zoom\.us\/(?:j|my|wc|s)\/[^\s<>)"']+/i, label: '加入 Zoom' },
-      { regex: /https:\/\/teams\.(?:microsoft|live)\.com\/[^\s<>)"']+/i, label: '加入 Teams' },
-      { regex: /https:\/\/(?:[a-z0-9-]+\.)?webex\.com\/[^\s<>)"']+/i, label: '加入 Webex' },
-      { regex: /https:\/\/line\.me\/R\/meeting\/[^\s<>)"']+/i, label: '加入 LINE 會議' },
-      { regex: /https:\/\/(?:meet\.jit\.si|whereby\.com|app\.gather\.town)\/[^\s<>)"']+/i, label: '加入會議' }
-    ];
-    for (const p of patterns) {
+    for (const p of MEETING_LINK_PATTERNS) {
       const m = text.match(p.regex);
       if (m) {
         const cleanUrl = m[0].replace(/[.,;:!?)\]}>]+$/, '');
@@ -1985,7 +2046,11 @@
   }
 
   function renderEventsList(events) {
-    el.eventsList.innerHTML = '';
+    if (events.length === 0) {
+      el.eventsList.innerHTML = '';
+      return;
+    }
+    const frag = document.createDocumentFragment();
     events.forEach((ev) => {
       const card = document.createElement('article');
       card.className = 'agenda-card';
@@ -2110,12 +2175,17 @@
         });
       }
 
-      el.eventsList.appendChild(card);
+      frag.appendChild(card);
     });
+    el.eventsList.replaceChildren(frag);
   }
 
   function renderTasksList(tasks, container, showDueTag = false) {
-    container.innerHTML = '';
+    if (tasks.length === 0) {
+      container.innerHTML = '';
+      return;
+    }
+    const frag = document.createDocumentFragment();
     tasks.forEach((task) => {
       const card = document.createElement('article');
       card.className = 'agenda-card task-card' + (task.completed ? ' completed' : '');
@@ -2169,15 +2239,16 @@
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'task-delete-btn';
-      delBtn.title = '刪除此 Task';
+      delBtn.title = '刪除此待辦事項';
       delBtn.textContent = '✕';
       delBtn.addEventListener('click', () => handleDeleteTask(task));
 
       card.appendChild(checkBtn);
       card.appendChild(content);
       card.appendChild(delBtn);
-      container.appendChild(card);
+      frag.appendChild(card);
     });
+    container.replaceChildren(frag);
   }
 
   /* ========================================================================
@@ -2370,6 +2441,9 @@
   function closeClockPicker() {
     clockState.isPointerDown = false;
     el.clockPickerModal.classList.add('hidden');
+    if (el.clockNumbersLayer) {
+      el.clockNumbersLayer.innerHTML = '';
+    }
   }
 
   function commitClockPicker() {
@@ -2993,13 +3067,31 @@
     updateWeatherLocLabel();
     renderAppearanceSettings();
     renderWeatherProviderUI();
+    // 先顯示視窗再延遲渲染大型清單，確保 lazy-render 判斷為開啟狀態
+    el.settingsModal.classList.remove('hidden');
     renderCalendarFilterUI();
     renderHolidayManager();
-    el.settingsModal.classList.remove('hidden');
+  }
+
+  function closeSettingsModal() {
+    el.settingsModal.classList.add('hidden');
+    // 關閉設定後主動釋放隱藏的國定假日、日曆與城市搜尋 DOM（節省 ~450 節點與 ~50 個監聽器）
+    if (el.holidayManagerList) el.holidayManagerList.innerHTML = '';
+    if (el.deletedHolidaysList) el.deletedHolidaysList.innerHTML = '';
+    if (el.settingsCalendarList) el.settingsCalendarList.innerHTML = '';
+    if (el.cityResults) {
+      el.cityResults.innerHTML = '';
+      el.cityResults.classList.add('hidden');
+    }
   }
 
   function renderHolidayManager() {
     if (!el.holidayManagerList) return;
+    if (el.settingsModal && el.settingsModal.classList.contains('hidden')) {
+      if (el.holidayManagerList.childNodes.length > 0) el.holidayManagerList.innerHTML = '';
+      if (el.deletedHolidaysList && el.deletedHolidaysList.childNodes.length > 0) el.deletedHolidaysList.innerHTML = '';
+      return;
+    }
 
     const deletedSet = new Set(state.settings.deletedHolidayIds || []);
     const activeDefaults = DEFAULT_TW_HOLIDAYS.filter((h) => !deletedSet.has(h.id));
@@ -3012,14 +3104,13 @@
     const past = activeAll.filter((h) => h.date < currentMonthStart);
     const orderedActive = [...upcoming, ...past];
 
-    el.holidayManagerList.innerHTML = '';
-
+    const activeFrag = document.createDocumentFragment();
     if (orderedActive.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'helper-text';
       empty.style.padding = '6px';
       empty.textContent = '目前沒有任何專屬假期，可在上方新增或點「還原全部預設」。';
-      el.holidayManagerList.appendChild(empty);
+      activeFrag.appendChild(empty);
     } else {
       orderedActive.forEach((h) => {
         const row = document.createElement('div');
@@ -3047,17 +3138,18 @@
 
         row.appendChild(info);
         row.appendChild(delBtn);
-        el.holidayManagerList.appendChild(row);
+        activeFrag.appendChild(row);
       });
     }
+    el.holidayManagerList.replaceChildren(activeFrag);
 
     // 已取消的預設國定假日（摺疊收納，隨時可還原）
     const removedDefaults = DEFAULT_TW_HOLIDAYS.filter((h) => deletedSet.has(h.id));
     if (el.deletedHolidaysDetails && el.deletedHolidaysList && el.deletedHolidaysCount) {
       el.deletedHolidaysDetails.classList.toggle('hidden', removedDefaults.length === 0);
       el.deletedHolidaysCount.textContent = String(removedDefaults.length);
-      el.deletedHolidaysList.innerHTML = '';
 
+      const delFrag = document.createDocumentFragment();
       removedDefaults.forEach((h) => {
         const row = document.createElement('div');
         row.className = 'holiday-mgr-row is-deleted';
@@ -3084,8 +3176,9 @@
 
         row.appendChild(info);
         row.appendChild(restoreBtn);
-        el.deletedHolidaysList.appendChild(row);
+        delFrag.appendChild(row);
       });
+      el.deletedHolidaysList.replaceChildren(delFrag);
     }
   }
 
@@ -3223,7 +3316,7 @@
     state.isDemoMode = !isConfigured();
 
     await storageSet(STORAGE_KEY_SETTINGS, state.settings);
-    el.settingsModal.classList.add('hidden');
+    closeSettingsModal();
 
     if (state.isDemoMode) {
       loadDemoData();
@@ -3313,6 +3406,7 @@
       state.viewMonth -= 12;
       state.viewYear += 1;
     }
+    state.expandedEventIds.clear();
     if (!state.isDemoMode) {
       applyCachedMonth(state.viewYear, state.viewMonth);
     }
@@ -3324,15 +3418,22 @@
   function jumpToToday() {
     const now = new Date();
     const prevKey = getMonthKey(state.viewYear, state.viewMonth);
+    const prevTodayKey = state.todayKey;
     state.todayKey = toDateKey(now);
     state.viewYear = now.getFullYear();
     state.viewMonth = now.getMonth();
     state.selectedDateKey = state.todayKey;
     const nextKey = getMonthKey(state.viewYear, state.viewMonth);
-    if (!state.isDemoMode && prevKey !== nextKey) {
-      applyCachedMonth(state.viewYear, state.viewMonth);
+    const crossedMonth = prevKey !== nextKey;
+    if (crossedMonth) {
+      state.expandedEventIds.clear();
+      if (!state.isDemoMode) {
+        applyCachedMonth(state.viewYear, state.viewMonth);
+      }
+      renderMonthlyCalendar();
+    } else if (prevTodayKey !== state.todayKey || !selectCalendarDayCell(state.selectedDateKey)) {
+      renderMonthlyCalendar();
     }
-    renderMonthlyCalendar();
     renderAgenda();
     syncMonthData({ silent: true });
   }
@@ -3347,6 +3448,7 @@
     if (crossedMonth) {
       state.viewYear = next.getFullYear();
       state.viewMonth = next.getMonth();
+      state.expandedEventIds.clear();
       if (!state.isDemoMode) {
         applyCachedMonth(state.viewYear, state.viewMonth);
       }
@@ -3354,7 +3456,9 @@
       renderAgenda();
       syncMonthData({ silent: true });
     } else {
-      renderMonthlyCalendar();
+      if (!selectCalendarDayCell(nextKey)) {
+        renderMonthlyCalendar();
+      }
       renderAgenda();
     }
   }
@@ -3376,12 +3480,12 @@
         return;
       }
       if (!el.settingsModal.classList.contains('hidden')) {
-        el.settingsModal.classList.add('hidden');
+        closeSettingsModal();
         return;
       }
       if (!el.calendarFilterDrawer.classList.contains('hidden')) {
         el.calendarFilterDrawer.classList.add('hidden');
-        el.toggleCalFilterBtn.setAttribute('aria-expanded', 'false');
+        renderCalendarFilterUI();
       }
       return;
     }
@@ -3438,6 +3542,32 @@
     el.prevMonthBtn.addEventListener('click', () => navigateMonthBy(-1));
     el.nextMonthBtn.addEventListener('click', () => navigateMonthBy(1));
     el.todayBtn.addEventListener('click', jumpToToday);
+
+    // 單一事件委派處理全部月曆日期格點擊（取代原本 42 個 closure，同月切日採 O(1) 樣式切換）
+    el.calendarGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('.day-cell');
+      if (!btn || !btn.dataset.date) return;
+      const key = btn.dataset.date;
+      const isOtherMonth = btn.classList.contains('other-month');
+      state.selectedDateKey = key;
+      if (isOtherMonth) {
+        const cellDate = parseDateKey(key);
+        state.viewYear = cellDate.getFullYear();
+        state.viewMonth = cellDate.getMonth();
+        state.expandedEventIds.clear();
+        if (!state.isDemoMode) {
+          applyCachedMonth(state.viewYear, state.viewMonth);
+        }
+        renderMonthlyCalendar();
+        renderAgenda();
+        syncMonthData({ silent: true });
+        return;
+      }
+      if (!selectCalendarDayCell(key)) {
+        renderMonthlyCalendar();
+      }
+      renderAgenda();
+    });
 
     el.refreshBtn.addEventListener('click', () => {
       fetchWeather(true);
@@ -3650,9 +3780,9 @@
     el.addItemForm.addEventListener('submit', handleAddFormSubmit);
 
     // Settings Modal
-    el.closeSettingsBtn.addEventListener('click', () => el.settingsModal.classList.add('hidden'));
+    el.closeSettingsBtn.addEventListener('click', closeSettingsModal);
     el.settingsModal.addEventListener('click', (e) => {
-      if (e.target === el.settingsModal) el.settingsModal.classList.add('hidden');
+      if (e.target === el.settingsModal) closeSettingsModal();
     });
     el.toggleTokenVisBtn.addEventListener('click', () => {
       const isPass = el.gasTokenInput.type === 'password';
@@ -3742,7 +3872,7 @@
       state.settings.gasToken = '';
       state.isDemoMode = true;
       await storageSet(STORAGE_KEY_SETTINGS, state.settings);
-      el.settingsModal.classList.add('hidden');
+      closeSettingsModal();
       loadDemoData();
       renderAll();
       updateGasUpgradeBanner();

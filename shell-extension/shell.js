@@ -23,9 +23,9 @@
       return;
     }
     offlineState.classList.remove('visible');
-    // 加上時間參數確保每次開啟都能即時拉到 GitHub Pages 最新部署的版本
-    const modeParam = IS_POPUP ? '&shellMode=popup' : '';
-    frame.src = `${APP_BASE_URL}?t=${Date.now()}${modeParam}`;
+    // 使用固定網址搭配 GitHub Pages HTTP 快取與 ETag（CSS/JS 本身已帶 ?v=版號防舊檔），讓浮動視窗開啟更快
+    const query = IS_POPUP ? '?shellMode=popup' : '';
+    frame.src = `${APP_BASE_URL}${query}`;
   }
 
   // 啟動時立即讀取使用者的縮放設定，讓浮動視窗尺寸同步放大/還原
