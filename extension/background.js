@@ -85,6 +85,118 @@ function formatRelMinutes(diff) {
   return m > 0 ? `${h} 小時 ${m} 分後` : `${h} 小時後`;
 }
 
+let cachedBaseIconBitmap = null;
+let lastRenderedMailIconKey = null;
+
+async function getBaseIconBitmap() {
+  if (cachedBaseIconBitmap) return cachedBaseIconBitmap;
+  const resp = await fetch(chrome.runtime.getURL('icons/icon48.png'));
+  const blob = await resp.blob();
+  cachedBaseIconBitmap = await createImageBitmap(blob);
+  return cachedBaseIconBitmap;
+}
+
+function drawRoundedPill(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function renderMailIconSize(bmp, size, unreadCount) {
+  const canvas = new OffscreenCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  // 繪製底層月曆圖示（略微留出右上角空間，讓紅點清晰不遮主體）
+  const pad = size >= 32 ? 1 : 0;
+  ctx.drawImage(bmp, 0, pad, size - pad, size - pad);
+
+  if (unreadCount > 0) {
+    if (size >= 32) {
+      const label = unreadCount > 99 ? '99+' : String(unreadCount);
+      const pillH = 14;
+      const pillW = label.length === 1 ? 14 : (label.length === 2 ? 19 : 23);
+      const px = size - pillW - 0.5;
+      const py = 0.5;
+
+      drawRoundedPill(ctx, px, py, pillW, pillH, 7);
+      ctx.fillStyle = '#dc2626';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${label.length >= 3 ? 8.5 : 10}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, px + pillW / 2, py + pillH / 2 + 0.5);
+    } else {
+      // 16px 標準解析度螢幕：畫出清晰紅底白字迷你徽章
+      const label = unreadCount > 9 ? '9+' : String(unreadCount);
+      const pillH = 8;
+      const pillW = label.length === 1 ? 8 : 11;
+      const px = size - pillW;
+      const py = 0;
+
+      drawRoundedPill(ctx, px, py, pillW, pillH, 4);
+      ctx.fillStyle = '#dc2626';
+      ctx.fill();
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 6.5px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, px + pillW / 2, py + pillH / 2 + 0.4);
+    }
+  }
+
+  return ctx.getImageData(0, 0, size, size);
+}
+
+async function updateMailCornerIcon(mailUnreadTotal, showBadge) {
+  if (!chrome.action || !chrome.action.setIcon) return;
+  const effectiveCount = showBadge === false ? 0 : Math.max(0, Number(mailUnreadTotal) || 0);
+  const key = String(effectiveCount);
+  if (lastRenderedMailIconKey === key) return;
+
+  if (effectiveCount <= 0) {
+    lastRenderedMailIconKey = '0';
+    try {
+      await chrome.action.setIcon({
+        path: {
+          16: 'icons/icon16.png',
+          48: 'icons/icon48.png',
+          128: 'icons/icon128.png'
+        }
+      });
+    } catch {}
+    return;
+  }
+
+  if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') {
+    return;
+  }
+
+  try {
+    const bmp = await getBaseIconBitmap();
+    const img16 = renderMailIconSize(bmp, 16, effectiveCount);
+    const img32 = renderMailIconSize(bmp, 32, effectiveCount);
+    await chrome.action.setIcon({ imageData: { 16: img16, 32: img32 } });
+    lastRenderedMailIconKey = key;
+  } catch (err) {
+    console.warn('Dynamic mail corner icon render failed:', err);
+  }
+}
+
 async function updateBadgeAndReminders() {
   if (!chrome.storage || !chrome.storage.local) return;
   const store = await chrome.storage.local.get([
@@ -161,7 +273,10 @@ async function updateBadgeAndReminders() {
 
   const featuredEvent = nextTimedEvent || ongoingTimedEvent;
 
-  // 2. 更新工具列圖示徽章（若有下場有時間的行程 → 直接顯示時間如 14:00；懸停提示同時顯示未讀郵件數）
+  // 2A. 右上角「紅色」動態徽章：專責顯示未讀郵件數（與下方藍色行事曆同時呈現、絕不重疊）
+  await updateMailCornerIcon(mailUnreadTotal, settings.showBadge);
+
+  // 2B. 下方「藍色」Chrome 原生徽章：專責顯示行事曆（下場會議時間如 14:00 或今日待辦數）
   if (chrome.action && chrome.action.setBadgeText) {
     if (settings.showBadge === false) {
       chrome.action.setBadgeText({ text: '' });
@@ -174,22 +289,23 @@ async function updateBadgeAndReminders() {
       const badgeTime = formatBadgeTime(ev.startTime);
       const isSoon = diff >= 0 && diff <= 30;
       chrome.action.setBadgeText({ text: badgeTime });
+      // 行事曆固定使用藍色系（30 分鐘內加深鈷藍），與右上角紅色郵件一眼區分
       chrome.action.setBadgeBackgroundColor({
-        color: urgentBillSoon || isSoon ? '#dc2626' : '#2563eb'
+        color: isSoon ? '#1d4ed8' : '#2563eb'
       });
       if (chrome.action.setBadgeTextColor) {
         chrome.action.setBadgeTextColor({ color: '#ffffff' });
       }
       if (chrome.action.setTitle) {
         const lines = [
-          `${ev.startTime} ${ev.title || '(無標題)'}（${formatRelMinutes(diff)}）`
+          `🔵 ${ev.startTime} ${ev.title || '(無標題)'}（${formatRelMinutes(diff)}）`
         ];
         if (ev.location) lines.push(`📍 ${ev.location}`);
         if (todayRemainingCount > 1 || todayTaskCount > 0) {
           lines.push(`今日尚餘 ${todayRemainingCount} 項待處理`);
         }
         if (urgentBillSoon) lines.push('💳 3 天內有帳單即將到期');
-        if (mailUnreadTotal > 0) lines.push(`📬 未讀郵件 ${mailUnreadTotal} 封`);
+        if (mailUnreadTotal > 0) lines.push(`🔴 未讀郵件 ${mailUnreadTotal} 封`);
         chrome.action.setTitle({ title: lines.join('\n') });
       }
     } else if (todayRemainingCount > 0 || urgentBillSoon) {
@@ -198,31 +314,25 @@ async function updateBadgeAndReminders() {
         : (todayRemainingCount > 0 ? String(todayRemainingCount) : '!');
       chrome.action.setBadgeText({ text: badgeText });
       chrome.action.setBadgeBackgroundColor({
-        color: urgentBillSoon ? '#dc2626' : '#2563eb'
+        color: '#2563eb'
       });
       if (chrome.action.setBadgeTextColor) {
         chrome.action.setBadgeTextColor({ color: '#ffffff' });
       }
       if (chrome.action.setTitle) {
         const lines = ['Smart Calendar 智慧月曆'];
-        if (todayRemainingCount > 0) lines.push(`今日尚餘 ${todayRemainingCount} 項行程／待辦`);
+        if (todayRemainingCount > 0) lines.push(`🔵 今日尚餘 ${todayRemainingCount} 項行程／待辦`);
         if (urgentBillSoon) lines.push('💳 3 天內有帳單即將到期');
-        if (mailUnreadTotal > 0) lines.push(`📬 未讀郵件 ${mailUnreadTotal} 封`);
+        if (mailUnreadTotal > 0) lines.push(`🔴 未讀郵件 ${mailUnreadTotal} 封`);
         chrome.action.setTitle({ title: lines.join('\n') });
-      }
-    } else if (mailUnreadTotal > 0) {
-      chrome.action.setBadgeText({ text: mailUnreadTotal > 99 ? '99+' : String(mailUnreadTotal) });
-      chrome.action.setBadgeBackgroundColor({ color: '#7c3aed' });
-      if (chrome.action.setBadgeTextColor) {
-        chrome.action.setBadgeTextColor({ color: '#ffffff' });
-      }
-      if (chrome.action.setTitle) {
-        chrome.action.setTitle({ title: `Smart Calendar 智慧月曆\n📬 未讀郵件 ${mailUnreadTotal} 封` });
       }
     } else {
       chrome.action.setBadgeText({ text: '' });
       if (chrome.action.setTitle) {
-        chrome.action.setTitle({ title: 'Smart Calendar 智慧月曆（今日無剩餘行程）' });
+        const title = mailUnreadTotal > 0
+          ? `Smart Calendar 智慧月曆\n🔴 未讀郵件 ${mailUnreadTotal} 封（今日無剩餘行程）`
+          : 'Smart Calendar 智慧月曆（今日無剩餘行程）';
+        chrome.action.setTitle({ title });
       }
     }
   }
