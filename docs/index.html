@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Calendar 側邊月曆</title>
   <meta name="description" content="整合 Google 行事曆、Gmail 自動繳費日、Google Tasks 與即時天氣的 Chrome 側邊欄月曆" />
-  <link rel="stylesheet" href="sidepanel.css?v=1.7.0" />
+  <link rel="stylesheet" href="sidepanel.css?v=1.7.1" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -229,12 +229,26 @@
 
           <div id="timeFields" class="field-row">
             <div class="field">
-              <label for="itemStartTimeInput">開始時間</label>
-              <input id="itemStartTimeInput" type="time" value="09:00" />
+              <label for="startTimeBtn">開始時間（24時制）</label>
+              <input id="itemStartTimeInput" type="hidden" value="09:00" />
+              <button id="startTimeBtn" type="button" class="time-trigger-btn" aria-label="選擇開始時間">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7.5"/>
+                  <path d="M10 6v4.2l2.8 1.7"/>
+                </svg>
+                <span id="startTimeDisplay" class="time-trigger-val">09:00</span>
+              </button>
             </div>
             <div class="field">
-              <label for="itemEndTimeInput">結束時間</label>
-              <input id="itemEndTimeInput" type="time" value="10:00" />
+              <label for="endTimeBtn">結束時間（24時制）</label>
+              <input id="itemEndTimeInput" type="hidden" value="10:00" />
+              <button id="endTimeBtn" type="button" class="time-trigger-btn" aria-label="選擇結束時間">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7.5"/>
+                  <path d="M10 6v4.2l2.8 1.7"/>
+                </svg>
+                <span id="endTimeDisplay" class="time-trigger-val">10:00</span>
+              </button>
             </div>
           </div>
 
@@ -317,11 +331,54 @@
       </div>
     </div>
 
+    <!-- 24 小時制圓形時鐘時間選擇器 -->
+    <div id="clockPickerModal" class="modal-backdrop clock-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clockPickerTitle">
+      <div class="modal-card clock-picker-card">
+        <div class="clock-picker-top">
+          <div class="clock-picker-heading">
+            <h3 id="clockPickerTitle" class="clock-picker-title">選擇開始時間</h3>
+            <span id="clockPickerHint" class="clock-picker-subtitle">24 小時制 · 外圈 1–12 / 內圈 13–00</span>
+          </div>
+          <button id="closeClockPickerBtn" class="icon-btn" type="button" aria-label="關閉時鐘">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
+
+        <div class="clock-digital-row" role="tablist" aria-label="切換小時與分鐘">
+          <button id="clockHourChip" type="button" class="clock-digital-chip active" role="tab" aria-selected="true">09</button>
+          <span class="clock-digital-colon" aria-hidden="true">:</span>
+          <button id="clockMinChip" type="button" class="clock-digital-chip" role="tab" aria-selected="false">00</button>
+        </div>
+
+        <div class="clock-dial-wrap">
+          <div id="clockDial" class="clock-dial" aria-label="24小時制時鐘錶盤">
+            <div class="clock-center-dot"></div>
+            <div id="clockHand" class="clock-hand">
+              <div id="clockHandTip" class="clock-hand-tip"></div>
+            </div>
+            <div id="clockNumbersLayer" class="clock-numbers-layer"></div>
+          </div>
+        </div>
+
+        <div id="clockQuickMins" class="clock-quick-mins hidden" aria-label="常用分鐘快選">
+          <button type="button" class="clock-quick-btn" data-min="0">:00</button>
+          <button type="button" class="clock-quick-btn" data-min="15">:15</button>
+          <button type="button" class="clock-quick-btn" data-min="30">:30</button>
+          <button type="button" class="clock-quick-btn" data-min="45">:45</button>
+        </div>
+
+        <div class="modal-footer clock-picker-footer">
+          <button id="clockCancelBtn" type="button" class="secondary-btn">取消</button>
+          <button id="clockConfirmBtn" type="button" class="primary-btn">確定</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 設定抽屜 -->
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v1.7.0</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v1.7.1</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -423,6 +480,6 @@
     </div>
   </div>
 
-  <script src="sidepanel.js?v=1.7.0"></script>
+  <script src="sidepanel.js?v=1.7.1"></script>
 </body>
 </html>

@@ -210,6 +210,24 @@
     timeFields: document.getElementById('timeFields'),
     itemStartTimeInput: document.getElementById('itemStartTimeInput'),
     itemEndTimeInput: document.getElementById('itemEndTimeInput'),
+    startTimeBtn: document.getElementById('startTimeBtn'),
+    startTimeDisplay: document.getElementById('startTimeDisplay'),
+    endTimeBtn: document.getElementById('endTimeBtn'),
+    endTimeDisplay: document.getElementById('endTimeDisplay'),
+    clockPickerModal: document.getElementById('clockPickerModal'),
+    clockPickerTitle: document.getElementById('clockPickerTitle'),
+    clockPickerHint: document.getElementById('clockPickerHint'),
+    closeClockPickerBtn: document.getElementById('closeClockPickerBtn'),
+    clockHourChip: document.getElementById('clockHourChip'),
+    clockMinChip: document.getElementById('clockMinChip'),
+    clockDial: document.getElementById('clockDial'),
+    clockHand: document.getElementById('clockHand'),
+    clockHandTip: document.getElementById('clockHandTip'),
+    clockNumbersLayer: document.getElementById('clockNumbersLayer'),
+    clockQuickMins: document.getElementById('clockQuickMins'),
+    clockQuickBtns: Array.from(document.querySelectorAll('.clock-quick-btn')),
+    clockCancelBtn: document.getElementById('clockCancelBtn'),
+    clockConfirmBtn: document.getElementById('clockConfirmBtn'),
     recurrenceReminderRow: document.getElementById('recurrenceReminderRow'),
     recurrenceField: document.getElementById('recurrenceField'),
     itemRecurrenceSelect: document.getElementById('itemRecurrenceSelect'),
@@ -2080,6 +2098,208 @@
     el.itemReminderSelect.value = strVal;
   }
 
+  /* ========================================================================
+     24-Hour Analog Clock Time Picker (No Typing, No AM/PM)
+     ====================================================================== */
+
+  const CLOCK_DIAL_CENTER = 120;
+  const CLOCK_OUTER_RADIUS = 94;
+  const CLOCK_INNER_RADIUS = 60;
+  const CLOCK_RING_THRESHOLD = 77;
+  const CLOCK_OUTER_HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const CLOCK_INNER_HOURS = [0, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+  const clockState = {
+    target: 'start', // 'start' | 'end'
+    mode: 'hour',    // 'hour' | 'minute'
+    hour: 9,
+    minute: 0,
+    isPointerDown: false,
+    pointerStartX: 0,
+    pointerStartY: 0,
+    didDrag: false
+  };
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function parseTimeToMinutes(hhmm) {
+    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    const h = Math.max(0, Math.min(23, Number(m[1])));
+    const min = Math.max(0, Math.min(59, Number(m[2])));
+    return h * 60 + min;
+  }
+
+  function formatMinutesToTime(totalMins) {
+    const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMins));
+    return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+  }
+
+  function setTimeFieldValue(which, hhmm) {
+    const normalized = /^\d{2}:\d{2}$/.test(String(hhmm || ''))
+      ? hhmm
+      : (which === 'end' ? '10:00' : '09:00');
+    if (which === 'start') {
+      el.itemStartTimeInput.value = normalized;
+      if (el.startTimeDisplay) el.startTimeDisplay.textContent = normalized;
+    } else {
+      el.itemEndTimeInput.value = normalized;
+      if (el.endTimeDisplay) el.endTimeDisplay.textContent = normalized;
+    }
+  }
+
+  function openClockPicker(target) {
+    clockState.target = target === 'end' ? 'end' : 'start';
+    clockState.mode = 'hour';
+    clockState.isPointerDown = false;
+    clockState.didDrag = false;
+
+    const currentVal = target === 'end' ? el.itemEndTimeInput.value : el.itemStartTimeInput.value;
+    const total = parseTimeToMinutes(currentVal);
+    if (total !== null) {
+      clockState.hour = Math.floor(total / 60);
+      clockState.minute = total % 60;
+    } else {
+      clockState.hour = target === 'end' ? 10 : 9;
+      clockState.minute = 0;
+    }
+
+    el.clockPickerTitle.textContent = target === 'end' ? '選擇結束時間' : '選擇開始時間';
+    renderClockPicker();
+    el.clockPickerModal.classList.remove('hidden');
+  }
+
+  function closeClockPicker() {
+    clockState.isPointerDown = false;
+    el.clockPickerModal.classList.add('hidden');
+  }
+
+  function commitClockPicker() {
+    const chosen = `${pad2(clockState.hour)}:${pad2(clockState.minute)}`;
+    if (clockState.target === 'start') {
+      const prevStart = parseTimeToMinutes(el.itemStartTimeInput.value);
+      const prevEnd = parseTimeToMinutes(el.itemEndTimeInput.value);
+      const duration = (prevStart !== null && prevEnd !== null && prevEnd > prevStart)
+        ? (prevEnd - prevStart)
+        : 60;
+
+      setTimeFieldValue('start', chosen);
+
+      // 同日行程更改開始時間時，自動順延結束時間以維持原時長（預設 +1 小時）
+      const isSameDay = !el.itemEndDateInput.value || el.itemEndDateInput.value === el.itemDateInput.value;
+      const newStart = clockState.hour * 60 + clockState.minute;
+      if (isSameDay) {
+        setTimeFieldValue('end', formatMinutesToTime(Math.min(23 * 60 + 55, newStart + duration)));
+      }
+    } else {
+      setTimeFieldValue('end', chosen);
+    }
+    closeClockPicker();
+  }
+
+  function renderClockPicker() {
+    const isHourMode = clockState.mode === 'hour';
+    el.clockHourChip.textContent = pad2(clockState.hour);
+    el.clockMinChip.textContent = pad2(clockState.minute);
+    el.clockHourChip.classList.toggle('active', isHourMode);
+    el.clockMinChip.classList.toggle('active', !isHourMode);
+    el.clockHourChip.setAttribute('aria-selected', String(isHourMode));
+    el.clockMinChip.setAttribute('aria-selected', String(!isHourMode));
+
+    el.clockPickerHint.textContent = isHourMode
+      ? '24 小時制 · 外圈 1–12 / 內圈 13–00'
+      : '點選 5 分鐘刻度或拖曳微調分鐘';
+
+    el.clockQuickMins.classList.toggle('hidden', isHourMode);
+    if (!isHourMode) {
+      el.clockQuickBtns.forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.min) === clockState.minute);
+      });
+    }
+
+    // 繪製錶盤數字
+    el.clockNumbersLayer.innerHTML = '';
+    if (isHourMode) {
+      // 外圈：12, 1..11
+      CLOCK_OUTER_HOURS.forEach((h, idx) => {
+        const rad = (idx * 30 * Math.PI) / 180;
+        const x = CLOCK_DIAL_CENTER + CLOCK_OUTER_RADIUS * Math.sin(rad);
+        const y = CLOCK_DIAL_CENTER - CLOCK_OUTER_RADIUS * Math.cos(rad);
+        const span = document.createElement('span');
+        span.className = 'clock-num' + (clockState.hour === h ? ' is-selected' : '');
+        span.style.left = `${x}px`;
+        span.style.top = `${y}px`;
+        span.textContent = String(h);
+        el.clockNumbersLayer.appendChild(span);
+      });
+
+      // 內圈：00, 13..23
+      CLOCK_INNER_HOURS.forEach((h, idx) => {
+        const rad = (idx * 30 * Math.PI) / 180;
+        const x = CLOCK_DIAL_CENTER + CLOCK_INNER_RADIUS * Math.sin(rad);
+        const y = CLOCK_DIAL_CENTER - CLOCK_INNER_RADIUS * Math.cos(rad);
+        const span = document.createElement('span');
+        span.className = 'clock-num is-inner' + (clockState.hour === h ? ' is-selected' : '');
+        span.style.left = `${x}px`;
+        span.style.top = `${y}px`;
+        span.textContent = h === 0 ? '00' : String(h);
+        el.clockNumbersLayer.appendChild(span);
+      });
+
+      const isInner = clockState.hour === 0 || clockState.hour >= 13;
+      const angle = (clockState.hour % 12) * 30;
+      el.clockHand.style.height = `${isInner ? CLOCK_INNER_RADIUS : CLOCK_OUTER_RADIUS}px`;
+      el.clockHand.style.transform = `rotate(${angle}deg)`;
+      el.clockHandTip.classList.toggle('is-inner', isInner);
+      el.clockHandTip.classList.remove('is-between');
+    } else {
+      for (let idx = 0; idx < 12; idx++) {
+        const mVal = idx * 5;
+        const rad = (idx * 30 * Math.PI) / 180;
+        const x = CLOCK_DIAL_CENTER + CLOCK_OUTER_RADIUS * Math.sin(rad);
+        const y = CLOCK_DIAL_CENTER - CLOCK_OUTER_RADIUS * Math.cos(rad);
+        const span = document.createElement('span');
+        span.className = 'clock-num' + (clockState.minute === mVal ? ' is-selected' : '');
+        span.style.left = `${x}px`;
+        span.style.top = `${y}px`;
+        span.textContent = pad2(mVal);
+        el.clockNumbersLayer.appendChild(span);
+      }
+
+      const angle = clockState.minute * 6;
+      el.clockHand.style.height = `${CLOCK_OUTER_RADIUS}px`;
+      el.clockHand.style.transform = `rotate(${angle}deg)`;
+      el.clockHandTip.classList.remove('is-inner');
+      el.clockHandTip.classList.toggle('is-between', clockState.minute % 5 !== 0);
+    }
+  }
+
+  function updateClockFromPointer(clientX, clientY, snapFiveMin = false) {
+    const rect = el.clockDial.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const deg = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+
+    if (clockState.mode === 'hour') {
+      const sector = Math.round(deg / 30) % 12;
+      const threshold = (rect.width / 2) * (CLOCK_RING_THRESHOLD / CLOCK_DIAL_CENTER);
+      const isInner = dist < threshold;
+      clockState.hour = isInner ? CLOCK_INNER_HOURS[sector] : CLOCK_OUTER_HOURS[sector];
+    } else {
+      if (snapFiveMin) {
+        clockState.minute = (Math.round(deg / 30) * 5) % 60;
+      } else {
+        clockState.minute = Math.round(deg / 6) % 60;
+      }
+    }
+    renderClockPicker();
+  }
+
   function openAddModal(defaultType = 'event') {
     state.editingEvent = null;
     state.addModalType = defaultType;
@@ -2095,8 +2315,8 @@
     el.itemEndDateInput.value = state.selectedDateKey;
     el.itemEndDateInput.min = state.selectedDateKey;
     el.itemAllDayInput.checked = defaultType === 'bill';
-    el.itemStartTimeInput.value = '09:00';
-    el.itemEndTimeInput.value = '10:00';
+    setTimeFieldValue('start', '09:00');
+    setTimeFieldValue('end', '10:00');
     el.itemRecurrenceSelect.value = 'none';
     el.itemRecurrenceUntilInput.value = '';
     el.itemRecurrenceUntilInput.min = state.selectedDateKey;
@@ -2148,8 +2368,8 @@
     el.itemEndDateInput.value = endDate;
     el.itemEndDateInput.min = startDate;
     el.itemAllDayInput.checked = Boolean(ev.isAllDay);
-    el.itemStartTimeInput.value = ev.startTime || '09:00';
-    el.itemEndTimeInput.value = ev.endTime || '10:00';
+    setTimeFieldValue('start', ev.startTime || '09:00');
+    setTimeFieldValue('end', ev.endTime || '10:00');
     el.itemRecurrenceSelect.value = 'none';
     el.itemRecurrenceUntilInput.value = '';
     const existingReminder =
@@ -2870,6 +3090,10 @@
 
   function handleGlobalKeydown(e) {
     if (e.key === 'Escape') {
+      if (el.clockPickerModal && !el.clockPickerModal.classList.contains('hidden')) {
+        closeClockPicker();
+        return;
+      }
       if (!el.addModal.classList.contains('hidden')) {
         el.addModal.classList.add('hidden');
         return;
@@ -2887,6 +3111,7 @@
 
     // 有彈窗開啟或正在輸入文字時，不攔截其他快捷鍵
     if (
+      (el.clockPickerModal && !el.clockPickerModal.classList.contains('hidden')) ||
       !el.addModal.classList.contains('hidden') ||
       !el.settingsModal.classList.contains('hidden') ||
       isTypingInField(e.target) ||
@@ -2993,6 +3218,85 @@
       if (!e.target.closest('.color-dropdown')) {
         el.eventColorMenu.classList.add('hidden');
       }
+    });
+
+    // 24-Hour Analog Clock Time Picker
+    el.startTimeBtn.addEventListener('click', () => openClockPicker('start'));
+    el.endTimeBtn.addEventListener('click', () => openClockPicker('end'));
+    el.closeClockPickerBtn.addEventListener('click', closeClockPicker);
+    el.clockCancelBtn.addEventListener('click', closeClockPicker);
+    el.clockConfirmBtn.addEventListener('click', commitClockPicker);
+    el.clockPickerModal.addEventListener('click', (e) => {
+      if (e.target === el.clockPickerModal) {
+        closeClockPicker();
+      }
+    });
+    el.clockHourChip.addEventListener('click', () => {
+      clockState.mode = 'hour';
+      renderClockPicker();
+    });
+    el.clockMinChip.addEventListener('click', () => {
+      clockState.mode = 'minute';
+      renderClockPicker();
+    });
+    el.clockQuickBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        clockState.minute = Number(btn.dataset.min) || 0;
+        renderClockPicker();
+        commitClockPicker();
+      });
+    });
+
+    el.clockDial.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      clockState.isPointerDown = true;
+      clockState.pointerStartX = e.clientX;
+      clockState.pointerStartY = e.clientY;
+      clockState.didDrag = false;
+      if (typeof el.clockDial.setPointerCapture === 'function') {
+        try {
+          el.clockDial.setPointerCapture(e.pointerId);
+        } catch {}
+      }
+      updateClockFromPointer(e.clientX, e.clientY, clockState.mode === 'minute');
+    });
+
+    el.clockDial.addEventListener('pointermove', (e) => {
+      if (!clockState.isPointerDown) return;
+      e.preventDefault();
+      if (!clockState.didDrag && Math.hypot(e.clientX - clockState.pointerStartX, e.clientY - clockState.pointerStartY) > 6) {
+        clockState.didDrag = true;
+      }
+      updateClockFromPointer(e.clientX, e.clientY, !clockState.didDrag && clockState.mode === 'minute');
+    });
+
+    const finishClockPointer = (e) => {
+      if (!clockState.isPointerDown) return;
+      clockState.isPointerDown = false;
+      if (e && typeof e.clientX === 'number') {
+        updateClockFromPointer(e.clientX, e.clientY, !clockState.didDrag && clockState.mode === 'minute');
+      }
+      if (clockState.mode === 'hour') {
+        // 選完小時自動切到選分鐘，零多餘點擊
+        setTimeout(() => {
+          if (!el.clockPickerModal.classList.contains('hidden')) {
+            clockState.mode = 'minute';
+            renderClockPicker();
+          }
+        }, 140);
+      } else {
+        // 選完分鐘自動套用關閉
+        setTimeout(() => {
+          if (!el.clockPickerModal.classList.contains('hidden')) {
+            commitClockPicker();
+          }
+        }, 120);
+      }
+    };
+
+    el.clockDial.addEventListener('pointerup', finishClockPointer);
+    el.clockDial.addEventListener('pointercancel', () => {
+      clockState.isPointerDown = false;
     });
 
     el.calSelectBtn.addEventListener('click', () => {
