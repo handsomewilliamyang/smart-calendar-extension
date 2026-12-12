@@ -23,9 +23,10 @@
       return;
     }
     offlineState.classList.remove('visible');
-    // 使用固定網址搭配 GitHub Pages HTTP 快取與 ETag（CSS/JS 本身已帶 ?v=版號防舊檔），讓浮動視窗開啟更快
-    const query = IS_POPUP ? '?shellMode=popup' : '';
-    frame.src = `${APP_BASE_URL}${query}`;
+    // 使用 1 分鐘級快取分桶：同分鐘重複開啟直接命中快取秒開，發佈新版後最慢 1 分鐘內保證更新（不卡 GitHub Pages 10 分鐘 max-age）
+    const bucket = Math.floor(Date.now() / 60000);
+    const modeParam = IS_POPUP ? '&shellMode=popup' : '';
+    frame.src = `${APP_BASE_URL}?b=${bucket}${modeParam}`;
   }
 
   // 啟動時立即讀取使用者的縮放設定，讓浮動視窗尺寸同步放大/還原
