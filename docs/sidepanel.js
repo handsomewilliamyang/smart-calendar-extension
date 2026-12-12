@@ -142,6 +142,7 @@
     openGoogleCalBtn: document.getElementById('openGoogleCalBtn'),
     scanBillsBtn: document.getElementById('scanBillsBtn'),
     refreshBtn: document.getElementById('refreshBtn'),
+    popoutWinBtn: document.getElementById('popoutWinBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
     appearanceSectionTitle: document.getElementById('appearanceSectionTitle'),
     androidWidgetSettingsField: document.getElementById('androidWidgetSettingsField'),
@@ -473,6 +474,9 @@
 
     // 支援 Android 桌面小工具深層連結 (?date=YYYY-MM-DD / ?action=add)
     const urlParams = new URLSearchParams(window.location.search);
+    if (el.popoutWinBtn && urlParams.get('shellMode') === 'popup' && !window.AndroidBridge) {
+      el.popoutWinBtn.classList.remove('hidden');
+    }
     const paramDate = urlParams.get('date');
     if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
       const d = parseDateKey(paramDate);
@@ -3428,6 +3432,14 @@
       fetchWeather(true);
       syncMonthData(true);
     });
+
+    if (el.popoutWinBtn) {
+      el.popoutWinBtn.addEventListener('click', () => {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'SMARTCAL_OPEN_POPOUT' }, '*');
+        }
+      });
+    }
 
     el.scanBillsBtn.addEventListener('click', triggerGmailBillScan);
 

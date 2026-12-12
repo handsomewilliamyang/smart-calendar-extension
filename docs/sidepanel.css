@@ -2442,7 +2442,7 @@ html[data-scale="large"] {
   }
 
   .calendar-section {
-    width: 296px;
+    width: 312px;
     flex-shrink: 0;
     border-bottom: none;
     border-right: 1px solid var(--border);

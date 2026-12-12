@@ -12,7 +12,7 @@
 
   function applyPopupSize(scale) {
     if (!IS_POPUP) return;
-    const width = scale === 'large' ? '780px' : '680px';
+    const width = scale === 'large' ? '800px' : '760px';
     document.documentElement.style.width = width;
     document.body.style.width = width;
   }
@@ -24,7 +24,8 @@
     }
     offlineState.classList.remove('visible');
     // 加上時間參數確保每次開啟都能即時拉到 GitHub Pages 最新部署的版本
-    frame.src = `${APP_BASE_URL}?t=${Date.now()}`;
+    const modeParam = IS_POPUP ? '&shellMode=popup' : '';
+    frame.src = `${APP_BASE_URL}?t=${Date.now()}${modeParam}`;
   }
 
   // 啟動時立即讀取使用者的縮放設定，讓浮動視窗尺寸同步放大/還原
@@ -45,6 +46,20 @@
 
     if (msg.type === 'SMARTCAL_POPUP_SCALE') {
       applyPopupSize(msg.scale);
+      return;
+    }
+
+    if (msg.type === 'SMARTCAL_OPEN_POPOUT') {
+      if (typeof chrome !== 'undefined' && chrome.windows && chrome.windows.create) {
+        chrome.windows.create({
+          url: chrome.runtime.getURL('sidepanel.html'),
+          type: 'popup',
+          width: 960,
+          height: 720
+        }, () => {
+          if (IS_POPUP) window.close();
+        });
+      }
       return;
     }
 

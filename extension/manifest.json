@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Smart Calendar 智慧月曆",
   "short_name": "SmartCal",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "點擊工具列圖示直接彈出！整合 Google 行事曆、Gmail 自動繳費提醒、Google Tasks 待辦與台灣中央氣象署天氣的 Chrome 智慧月曆。",
   "permissions": [
     "sidePanel",
