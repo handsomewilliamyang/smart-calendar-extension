@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -45,6 +46,86 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
             R.id.dayDot0, R.id.dayDot1, R.id.dayDot2, R.id.dayDot3, R.id.dayDot4, R.id.dayDot5, R.id.dayDot6
     };
 
+    static final class WidgetTheme {
+        final boolean isLight;
+        final int bgRes;
+        final int cardRes;
+        final int pillRes;
+        final int badgeBgRes;
+        final int primaryText;
+        final int secondaryText;
+        final int weekendText;
+        final int pillText;
+
+        WidgetTheme(boolean isLight, int bgRes, int cardRes, int pillRes, int badgeBgRes,
+                    int primaryText, int secondaryText, int weekendText, int pillText) {
+            this.isLight = isLight;
+            this.bgRes = bgRes;
+            this.cardRes = cardRes;
+            this.pillRes = pillRes;
+            this.badgeBgRes = badgeBgRes;
+            this.primaryText = primaryText;
+            this.secondaryText = secondaryText;
+            this.weekendText = weekendText;
+            this.pillText = pillText;
+        }
+    }
+
+    static WidgetTheme resolveWidgetTheme(JSONObject settings) {
+        String style = settings != null ? settings.optString("widgetStyle", "glass-dark") : "glass-dark";
+        if ("glass-light".equals(style)) {
+            return new WidgetTheme(
+                    true,
+                    R.drawable.widget_bg_glass_light,
+                    R.drawable.widget_card_glass_light,
+                    R.drawable.widget_pill_glass_light,
+                    R.drawable.widget_badge_light,
+                    Color.parseColor("#0F172A"),
+                    Color.parseColor("#334155"),
+                    Color.parseColor("#D97706"),
+                    Color.parseColor("#0F172A")
+            );
+        }
+        if ("solid-light".equals(style)) {
+            return new WidgetTheme(
+                    true,
+                    R.drawable.widget_bg_solid_light,
+                    R.drawable.widget_card_solid_light,
+                    R.drawable.widget_pill_solid_light,
+                    R.drawable.widget_badge_light,
+                    Color.parseColor("#1C1917"),
+                    Color.parseColor("#57534E"),
+                    Color.parseColor("#D97706"),
+                    Color.parseColor("#1C1917")
+            );
+        }
+        if ("solid-dark".equals(style)) {
+            return new WidgetTheme(
+                    false,
+                    R.drawable.widget_bg,
+                    R.drawable.widget_card_bg,
+                    R.drawable.widget_pill_bg,
+                    R.drawable.widget_badge_bg,
+                    Color.parseColor("#F4F6FA"),
+                    Color.parseColor("#9AA4B2"),
+                    Color.parseColor("#F59E0B"),
+                    Color.parseColor("#E5E9F0")
+            );
+        }
+        // 預設：暗色毛玻璃 (glass-dark)
+        return new WidgetTheme(
+                false,
+                R.drawable.widget_bg_glass_dark,
+                R.drawable.widget_card_glass_dark,
+                R.drawable.widget_pill_glass_dark,
+                R.drawable.widget_badge_bg,
+                Color.parseColor("#F8FAFC"),
+                Color.parseColor("#D8E0EC"),
+                Color.parseColor("#FBBF24"),
+                Color.parseColor("#F8FAFC")
+        );
+    }
+
     public static void requestLocalUpdate(Context ctx) {
         Context appCtx = ctx.getApplicationContext();
         AppWidgetManager mgr = AppWidgetManager.getInstance(appCtx);
@@ -60,7 +141,6 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        // 先立即渲染本機快取（0 秒呈現），再於背景同步最新 GAS 與天氣
         for (int id : appWidgetIds) {
             updateSingleWidget(context, appWidgetManager, id, false);
         }
@@ -128,15 +208,28 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
         String todayKey = StorageHelper.formatDateKey(today);
         int monthNum = today.get(Calendar.MONTH) + 1;
         int dayNum = today.get(Calendar.DAY_OF_MONTH);
-        int dowIdx = today.get(Calendar.DAY_OF_WEEK) - 1; // 0=Sun..6=Sat
-
-        views.setTextViewText(R.id.widgetDateTitle, monthNum + "月 " + dayNum + "日 週" + WEEKDAYS_ZH[dowIdx]);
+        int dowIdx = today.get(Calendar.DAY_OF_WEEK) - 1;
 
         boolean configured = StorageHelper.isConfigured(ctx);
         JSONObject settings = StorageHelper.getJsonObject(ctx, StorageHelper.KEY_SETTINGS);
         JSONObject cache = StorageHelper.getJsonObject(ctx, StorageHelper.KEY_CACHE);
         JSONObject weatherWrap = StorageHelper.getJsonObject(ctx, StorageHelper.KEY_WEATHER);
 
+        WidgetTheme theme = resolveWidgetTheme(settings);
+
+        // 套用動態外觀風格（暗色毛玻璃 / 亮色毛玻璃 / 實色深色 / 實色淺色）
+        views.setInt(R.id.widgetRoot, "setBackgroundResource", theme.bgRes);
+        views.setInt(R.id.widgetWeekStrip, "setBackgroundResource", theme.cardRes);
+        views.setInt(R.id.widgetEmptyView, "setBackgroundResource", theme.cardRes);
+        views.setInt(R.id.widgetWeatherPill, "setBackgroundResource", theme.pillRes);
+        views.setInt(R.id.widgetRefreshBtn, "setBackgroundResource", theme.pillRes);
+
+        views.setTextViewText(R.id.widgetDateTitle, monthNum + "月 " + dayNum + "日 週" + WEEKDAYS_ZH[dowIdx]);
+        views.setTextColor(R.id.widgetDateTitle, theme.primaryText);
+        views.setTextColor(R.id.widgetSummarySub, theme.secondaryText);
+        views.setTextColor(R.id.widgetWeatherPill, theme.pillText);
+        views.setTextColor(R.id.widgetRefreshBtn, theme.pillText);
+        views.setTextColor(R.id.widgetEmptyView, theme.secondaryText);
         views.setTextColor(R.id.widgetStatusDot, configured ? Color.parseColor("#22C55E") : Color.parseColor("#F59E0B"));
 
         // 天氣膠囊
@@ -224,10 +317,10 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(R.id.widgetSummarySub, sub.toString());
         }
 
-        // 渲染本週 7 天迷你條（跟隨使用者的 weekStartsOn 設定）
-        int weekStartsOn = settings.optInt("weekStartsOn", 0); // 0=Sun, 1=Mon
+        // 渲染本週 7 天迷你條
+        int weekStartsOn = settings.optInt("weekStartsOn", 0);
         Calendar weekStart = (Calendar) today.clone();
-        int currentDow = weekStart.get(Calendar.DAY_OF_WEEK) - 1; // 0..6
+        int currentDow = weekStart.get(Calendar.DAY_OF_WEEK) - 1;
         int offset = (currentDow - weekStartsOn + 7) % 7;
         weekStart.add(Calendar.DAY_OF_MONTH, -offset);
 
@@ -240,7 +333,7 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
             boolean isWeekend = (dDow == 0 || dDow == 6);
 
             views.setTextViewText(DAY_DOW_IDS[i], WEEKDAYS_ZH[dDow]);
-            views.setTextColor(DAY_DOW_IDS[i], isWeekend ? Color.parseColor("#F59E0B") : Color.parseColor("#9AA4B2"));
+            views.setTextColor(DAY_DOW_IDS[i], isWeekend ? theme.weekendText : theme.secondaryText);
 
             views.setTextViewText(DAY_NUM_IDS[i], String.valueOf(d.get(Calendar.DAY_OF_MONTH)));
             if (isToday) {
@@ -248,7 +341,7 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
                 views.setTextColor(DAY_NUM_IDS[i], Color.WHITE);
             } else {
                 views.setInt(DAY_NUM_IDS[i], "setBackgroundResource", 0);
-                views.setTextColor(DAY_NUM_IDS[i], Color.parseColor("#E5E9F0"));
+                views.setTextColor(DAY_NUM_IDS[i], theme.primaryText);
             }
 
             if (dayDotColor.containsKey(dKey)) {
@@ -258,7 +351,6 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
                 views.setViewVisibility(DAY_DOT_IDS[i], View.INVISIBLE);
             }
 
-            // 點選任一天 → 直接開啟該日行程
             Intent dayIntent = new Intent(ctx, MainActivity.class);
             dayIntent.putExtra(MainActivity.EXTRA_DATE, dKey);
             dayIntent.setData(Uri.parse("smartcal://day/" + dKey));
@@ -310,7 +402,7 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
         // 清單列點擊模板（顯式 Intent + FLAG_MUTABLE，支援帶入點選列的日期 EXTRA_DATE）
         Intent listClickIntent = new Intent(ctx, MainActivity.class);
         int listPiFlags = PendingIntent.FLAG_UPDATE_CURRENT
-                | (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 ? PendingIntent.FLAG_MUTABLE
                 : 0);
         PendingIntent listClickPi = PendingIntent.getActivity(

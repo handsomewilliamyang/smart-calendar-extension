@@ -2268,6 +2268,155 @@ a.icon-btn {
   padding-top: 8px;
 }
 
+/* ==========================================================================
+   v1.8.0 — Unified Appearance Settings, Widget Style Picker & Large Display
+   ========================================================================== */
+
+.appearance-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+}
+
+.seg-opt-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.seg-opt-btn:hover {
+  color: var(--text-primary);
+}
+
+.seg-opt-btn.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.widget-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.widget-style-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.widget-style-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+}
+
+.widget-style-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.wstyle-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.wstyle-glass-dark {
+  background:
+    linear-gradient(145deg, rgba(30, 41, 59, 0.72), rgba(15, 23, 42, 0.85)),
+    linear-gradient(135deg, #38bdf8, #a855f7, #ec4899);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.wstyle-glass-light {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(226, 232, 240, 0.65)),
+    linear-gradient(135deg, #38bdf8, #a855f7, #ec4899);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.1);
+}
+
+.wstyle-solid-dark {
+  background: #181b21;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.wstyle-solid-light {
+  background: #faf9f6;
+  border: 1px solid #d5cfc2;
+}
+
+.wstyle-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 大字放大顯示模式（Chrome Popup 與 Android App 通用） */
+[data-scale="large"] body {
+  font-size: 14.5px;
+}
+
+[data-scale="large"] .month-title {
+  font-size: 18px;
+}
+
+[data-scale="large"] .weather-strip {
+  padding: 8px 12px;
+  font-size: 13.5px;
+}
+
+[data-scale="large"] .day-cell {
+  min-height: 44px;
+}
+
+[data-scale="large"] .day-number {
+  font-size: 14.5px;
+}
+
+[data-scale="large"] .agenda-date-title {
+  font-size: 16.5px;
+}
+
+[data-scale="large"] .card-title {
+  font-size: 14.5px;
+}
+
+[data-scale="large"] .card-meta,
+[data-scale="large"] .event-time-col {
+  font-size: 12.5px;
+}
+
+[data-scale="large"] .quick-task-form input {
+  font-size: 14px;
+}
+
 
 
 

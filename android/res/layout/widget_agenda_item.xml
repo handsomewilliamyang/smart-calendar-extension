@@ -3,19 +3,19 @@
     android:id="@+id/itemRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/widget_card_bg"
+    android:background="@drawable/widget_card_glass_dark"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingLeft="8dp"
-    android:paddingRight="10dp"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp">
+    android:paddingLeft="10dp"
+    android:paddingRight="11dp"
+    android:paddingTop="9dp"
+    android:paddingBottom="9dp">
 
     <TextView
         android:id="@+id/itemColorBar"
         android:layout_width="4dp"
-        android:layout_height="30dp"
-        android:layout_marginEnd="9dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="10dp"
         android:background="#2563EB" />
 
     <LinearLayout
@@ -31,8 +31,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="行程標題"
-            android:textColor="#F4F6FA"
-            android:textSize="13sp"
+            android:textColor="#F8FAFC"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -43,8 +43,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="日曆名稱"
-            android:textColor="#9AA4B2"
-            android:textSize="11sp" />
+            android:textColor="#CBD5E1"
+            android:textSize="11.5sp" />
     </LinearLayout>
 
     <TextView
@@ -53,12 +53,12 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:background="@drawable/widget_badge_bg"
-        android:paddingLeft="7dp"
-        android:paddingRight="7dp"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
         android:paddingTop="3dp"
         android:paddingBottom="3dp"
         android:text="10:00"
         android:textColor="#93C5FD"
-        android:textSize="11sp"
+        android:textSize="11.5sp"
         android:textStyle="bold" />
 </LinearLayout>

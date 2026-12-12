@@ -44,6 +44,7 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
     private static final class AgendaRemoteViewsFactory implements RemoteViewsFactory {
         private final Context ctx;
         private final List<RowItem> items = new ArrayList<>();
+        private SmartCalendarWidgetProvider.WidgetTheme theme;
 
         AgendaRemoteViewsFactory(Context ctx) {
             this.ctx = ctx;
@@ -55,6 +56,8 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
         @Override
         public void onDataSetChanged() {
             items.clear();
+            JSONObject settings = StorageHelper.getJsonObject(ctx, StorageHelper.KEY_SETTINGS);
+            theme = SmartCalendarWidgetProvider.resolveWidgetTheme(settings);
 
             if (!StorageHelper.isConfigured(ctx)) {
                 items.add(new RowItem(
@@ -63,7 +66,7 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
                         "開啟 App → ⚙️ 設定貼上 GAS 網址與 Token，小工具即自動同步",
                         "設定",
                         Color.parseColor("#F59E0B"),
-                        Color.parseColor("#FDE68A")
+                        theme.isLight ? Color.parseColor("#B45309") : Color.parseColor("#FDE68A")
                 ));
                 return;
             }
@@ -79,7 +82,6 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
             endLimit.add(Calendar.DAY_OF_MONTH, 7);
             String endLimitKey = StorageHelper.formatDateKey(endLimit);
 
-            JSONObject settings = StorageHelper.getJsonObject(ctx, StorageHelper.KEY_SETTINGS);
             Set<String> hiddenCals = StorageHelper.getHiddenCalendars(settings);
             Map<String, String> colorOverrides = StorageHelper.getColorOverrides(settings);
 
@@ -95,7 +97,6 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
                 if (startDate.isEmpty()) continue;
                 if (endDate.isEmpty() || endDate.compareTo(startDate) < 0) endDate = startDate;
 
-                // 篩選區間：進行中（橫跨今天）或開始於今天～未來 7 天
                 String effectiveDate;
                 if (todayKey.compareTo(startDate) >= 0 && todayKey.compareTo(endDate) <= 0) {
                     effectiveDate = todayKey;
@@ -135,7 +136,12 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
                         StorageHelper.resolveEventColorHex(ev, colorOverrides),
                         isBill ? Color.parseColor("#DC2626") : Color.parseColor("#3B82F6")
                 );
-                int badgeTextColor = isBill ? Color.parseColor("#FCA5A5") : Color.parseColor("#93C5FD");
+                int badgeTextColor;
+                if (theme.isLight) {
+                    badgeTextColor = isBill ? Color.parseColor("#B91C1C") : Color.parseColor("#1D4ED8");
+                } else {
+                    badgeTextColor = isBill ? Color.parseColor("#FCA5A5") : Color.parseColor("#93C5FD");
+                }
 
                 String priority = isBill ? "0" : (isAllDay ? "1" : "2");
                 String sortKey = effectiveDate + "|" + priority + "|" + (startTime.isEmpty() ? "00:00" : startTime);
@@ -164,6 +170,13 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
                     meta = prefix.isEmpty() ? listTitle : (prefix + " · " + listTitle);
                 }
 
+                int badgeColor;
+                if (theme.isLight) {
+                    badgeColor = isOverdue ? Color.parseColor("#B45309") : Color.parseColor("#047857");
+                } else {
+                    badgeColor = isOverdue ? Color.parseColor("#FDE68A") : Color.parseColor("#6EE7B7");
+                }
+
                 String sortKey = effectiveDate + "|3|" + due;
                 items.add(new RowItem(
                         sortKey,
@@ -172,7 +185,7 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
                         meta,
                         isOverdue ? "逾期" : "待辦",
                         isOverdue ? Color.parseColor("#F59E0B") : Color.parseColor("#10B981"),
-                        isOverdue ? Color.parseColor("#FDE68A") : Color.parseColor("#6EE7B7")
+                        badgeColor
                 ));
             }
 
@@ -205,11 +218,19 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
         public RemoteViews getViewAt(int position) {
             if (position < 0 || position >= items.size()) return null;
             RowItem item = items.get(position);
+            SmartCalendarWidgetProvider.WidgetTheme t = theme != null
+                    ? theme
+                    : SmartCalendarWidgetProvider.resolveWidgetTheme(null);
+
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_agenda_item);
+            rv.setInt(R.id.itemRoot, "setBackgroundResource", t.cardRes);
             rv.setInt(R.id.itemColorBar, "setBackgroundColor", item.colorInt);
             rv.setTextViewText(R.id.itemTitle, item.title);
+            rv.setTextColor(R.id.itemTitle, t.primaryText);
             rv.setTextViewText(R.id.itemMeta, item.meta);
+            rv.setTextColor(R.id.itemMeta, t.secondaryText);
             rv.setTextViewText(R.id.itemTime, item.timeBadge);
+            rv.setInt(R.id.itemTime, "setBackgroundResource", t.badgeBgRes);
             rv.setTextColor(R.id.itemTime, item.badgeTextColor);
 
             Intent fillIn = new Intent();

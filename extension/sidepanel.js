@@ -21,6 +21,8 @@
     weatherLon: 121.5654,
     weekStartsOn: 0, // 0 = Sunday, 1 = Monday
     theme: 'light',
+    displayScale: 'normal', // normal | large
+    widgetStyle: 'glass-dark', // glass-dark | glass-light | solid-dark | solid-light
     showHolidays: true,
     deletedHolidayIds: [],
     customHolidays: [],
@@ -137,10 +139,10 @@
     openGoogleCalBtn: document.getElementById('openGoogleCalBtn'),
     scanBillsBtn: document.getElementById('scanBillsBtn'),
     refreshBtn: document.getElementById('refreshBtn'),
-    themeBtn: document.getElementById('themeBtn'),
-    themeIconSun: document.getElementById('themeIconSun'),
-    themeIconMoon: document.getElementById('themeIconMoon'),
     settingsBtn: document.getElementById('settingsBtn'),
+    themeOptBtns: Array.from(document.querySelectorAll('.theme-opt-btn')),
+    scaleOptBtns: Array.from(document.querySelectorAll('.scale-opt-btn')),
+    widgetStyleBtns: Array.from(document.querySelectorAll('.widget-style-card')),
 
     weatherBar: document.getElementById('weatherBar'),
     weatherIcon: document.getElementById('weatherIcon'),
@@ -468,6 +470,7 @@
     }
 
     applyTheme(state.settings.theme);
+    applyDisplayScale(state.settings.displayScale);
     bindEvents();
 
     // 供 Android WebView onNewIntent 即時呼叫
@@ -2778,6 +2781,7 @@
     el.connFeedback.textContent = '';
     el.connFeedback.className = 'helper-text';
     updateWeatherLocLabel();
+    renderAppearanceSettings();
     renderCalendarFilterUI();
     renderHolidayManager();
     el.settingsModal.classList.remove('hidden');
@@ -3003,13 +3007,34 @@
   function applyTheme(theme) {
     const isDark = theme === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-    el.themeIconSun.classList.toggle('hidden', !isDark);
-    el.themeIconMoon.classList.toggle('hidden', isDark);
     if (window.AndroidBridge && typeof window.AndroidBridge.setTheme === 'function') {
       try {
         window.AndroidBridge.setTheme(isDark ? 'dark' : 'light');
       } catch {}
     }
+    renderAppearanceSettings();
+  }
+
+  function applyDisplayScale(scale) {
+    const normalized = scale === 'large' ? 'large' : 'normal';
+    document.documentElement.setAttribute('data-scale', normalized);
+    renderAppearanceSettings();
+  }
+
+  function renderAppearanceSettings() {
+    const activeTheme = state.settings.theme === 'dark' ? 'dark' : 'light';
+    const activeScale = state.settings.displayScale === 'large' ? 'large' : 'normal';
+    const activeWidgetStyle = state.settings.widgetStyle || 'glass-dark';
+
+    el.themeOptBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.theme === activeTheme);
+    });
+    el.scaleOptBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.scale === activeScale);
+    });
+    el.widgetStyleBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.widgetStyle === activeWidgetStyle);
+    });
   }
 
   let toastTimer = null;
@@ -3169,10 +3194,39 @@
 
     el.scanBillsBtn.addEventListener('click', triggerGmailBillScan);
 
-    el.themeBtn.addEventListener('click', async () => {
-      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
-      applyTheme(state.settings.theme);
-      await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+    // 外觀與小工具即時切換（整合於設定內）
+    el.themeOptBtns.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        state.settings.theme = btn.dataset.theme === 'dark' ? 'dark' : 'light';
+        applyTheme(state.settings.theme);
+        await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+      });
+    });
+
+    el.scaleOptBtns.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        state.settings.displayScale = btn.dataset.scale === 'large' ? 'large' : 'normal';
+        applyDisplayScale(state.settings.displayScale);
+        await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+        showToast(state.settings.displayScale === 'large' ? '已切換為「大字放大」顯示' : '已切換為「標準」顯示');
+      });
+    });
+
+    const widgetStyleLabels = {
+      'glass-dark': '暗色毛玻璃',
+      'glass-light': '亮色毛玻璃',
+      'solid-dark': '實色深色',
+      'solid-light': '實色淺色'
+    };
+
+    el.widgetStyleBtns.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextStyle = btn.dataset.widgetStyle || 'glass-dark';
+        state.settings.widgetStyle = nextStyle;
+        renderAppearanceSettings();
+        await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+        showToast(`Android 小工具外觀已切換為「${widgetStyleLabels[nextStyle] || nextStyle}」`);
+      });
     });
 
     el.settingsBtn.addEventListener('click', openSettingsModal);

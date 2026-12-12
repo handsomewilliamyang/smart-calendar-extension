@@ -15,7 +15,7 @@ KEYSTORE="${OUT_DIR}/smartcal-release.keystore"
 
 APK_UNALIGNED="${OUT_DIR}/SmartCalendar-unaligned.apk"
 APK_ALIGNED="${OUT_DIR}/SmartCalendar-aligned.apk"
-APK_FINAL="${OUT_DIR}/SmartCalendar-v1.7.0.apk"
+APK_FINAL="${OUT_DIR}/SmartCalendar-v1.8.0.apk"
 
 rm -rf "${GEN_DIR}" "${OBJ_DIR}" "${DEX_DIR}" "${RES_ZIP}" "${APK_UNALIGNED}" "${APK_ALIGNED}" "${APK_FINAL}"
 mkdir -p "${GEN_DIR}" "${OBJ_DIR}" "${DEX_DIR}"
