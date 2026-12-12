@@ -166,6 +166,7 @@
     weekdayRow: document.getElementById('weekdayRow'),
     calendarGrid: document.getElementById('calendarGrid'),
     toggleCalFilterBtn: document.getElementById('toggleCalFilterBtn'),
+    toggleCalFilterLabel: document.getElementById('toggleCalFilterLabel'),
     calendarFilterDrawer: document.getElementById('calendarFilterDrawer'),
     syncStatusText: document.getElementById('syncStatusText'),
 
@@ -852,6 +853,7 @@
     el.refreshBtn.classList.add('spinning');
     if (!silent || !state.lastSyncAt) {
       el.syncStatusText.textContent = '同步中…';
+      el.syncStatusText.dataset.syncState = 'syncing';
     }
 
     try {
@@ -898,6 +900,7 @@
       if (reqSeq !== syncRequestSeq) return;
       console.error('Sync failed:', err);
       el.syncStatusText.textContent = state.lastSyncAt ? '使用快取（離線）' : '同步失敗';
+      el.syncStatusText.dataset.syncState = 'offline';
       if (!silent) {
         showToast('同步失敗：' + err.message, 4000);
       }
@@ -1243,16 +1246,19 @@
   function renderSyncStatus() {
     if (state.isDemoMode) {
       el.syncStatusText.textContent = '示範模式';
+      el.syncStatusText.dataset.syncState = 'demo';
       return;
     }
     if (!state.lastSyncAt) {
       el.syncStatusText.textContent = '準備同步';
+      el.syncStatusText.dataset.syncState = 'idle';
       return;
     }
     const dt = new Date(state.lastSyncAt);
     const hh = String(dt.getHours()).padStart(2, '0');
     const mm = String(dt.getMinutes()).padStart(2, '0');
     el.syncStatusText.textContent = `已同步 ${hh}:${mm}`;
+    el.syncStatusText.dataset.syncState = 'synced';
   }
 
   /* ========================================================================
@@ -1416,10 +1422,15 @@
     if (el.toggleCalFilterBtn) {
       const hiddenCount = cals.filter((c) => isCalendarHidden(c.id, c.name)).length;
       const isOpen = el.calendarFilterDrawer && !el.calendarFilterDrawer.classList.contains('hidden');
-      const arrow = isOpen ? '▴' : '▾';
-      el.toggleCalFilterBtn.textContent = hiddenCount > 0
-        ? `日曆 (${cals.length - hiddenCount}/${cals.length}) ${arrow}`
-        : `日曆 ${arrow}`;
+      const labelText = hiddenCount > 0
+        ? `篩選日曆 (${cals.length - hiddenCount}/${cals.length})`
+        : '篩選日曆';
+      if (el.toggleCalFilterLabel) {
+        el.toggleCalFilterLabel.textContent = labelText;
+      } else {
+        el.toggleCalFilterBtn.textContent = `${labelText} ${isOpen ? '▴' : '▾'}`;
+      }
+      el.toggleCalFilterBtn.setAttribute('aria-expanded', String(isOpen));
       el.toggleCalFilterBtn.classList.toggle('active', isOpen || hiddenCount > 0);
     }
 
