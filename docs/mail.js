@@ -151,6 +151,7 @@
 
     // Settings Tab
     gmailEnabledToggle: document.getElementById('mailGmailEnabledToggle'),
+    testGmailMailBtn: document.getElementById('testGmailMailBtn'),
     gmailStatusText: document.getElementById('mailGmailStatusText'),
     outlookClientIdInput: document.getElementById('outlookClientIdInput'),
     outlookLoginBtn: document.getElementById('outlookLoginBtn'),
@@ -1032,10 +1033,19 @@
       unreadCounts: mailState.unreadCounts,
       messages: lightMessages,
       importantUnread,
+      syncErrors: mailState.syncErrors,
       desktopMailNotif: mailState.settings.desktopMailNotif !== false,
       lastSyncAt: mailState.lastSyncAt,
       isDemoMail: mailState.isDemoMail
     });
+  }
+
+  function formatGmailSyncError(err) {
+    const raw = (err && err.message) ? String(err.message) : String(err || '');
+    if (/未知的 GET action|getMailList/i.test(raw)) {
+      return 'Gmail 需要先將 Google Apps Script 的 Code.gs 升級至 v2.1.0 並點「管理部署作業 → 建立新版本 → 部署」';
+    }
+    return `Gmail: ${raw}`;
   }
 
   async function syncAllMail({ silent = false, q = '' } = {}) {
@@ -1074,7 +1084,7 @@
               return res.messages;
             })
             .catch((err) => {
-              mailState.syncErrors.push(`Gmail: ${err.message}`);
+              mailState.syncErrors.push(formatGmailSyncError(err));
               return [];
             })
         );
@@ -1703,8 +1713,36 @@
     if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'mail-reader-empty';
-      empty.style.padding = '36px 14px';
-      empty.innerHTML = '<div class="mail-reader-empty-icon">✨</div><div class="mail-reader-empty-title">目前沒有符合的信件</div><div class="mail-reader-empty-sub">試試切換信箱來源、分類條件或點上方「↻ 同步」</div>';
+      empty.style.padding = '28px 14px';
+
+      const icon = document.createElement('div');
+      icon.className = 'mail-reader-empty-icon';
+      icon.textContent = mailState.syncErrors.length > 0 ? '⚠️' : '✨';
+
+      const title = document.createElement('div');
+      title.className = 'mail-reader-empty-title';
+      title.textContent = mailState.syncErrors.length > 0 ? '信箱尚未完成連線同步' : '目前沒有符合的信件';
+
+      const sub = document.createElement('div');
+      sub.className = 'mail-reader-empty-sub';
+      sub.textContent = mailState.syncErrors.length > 0
+        ? mailState.syncErrors.join('；')
+        : '試試切換信箱來源、分類條件或點上方「↻ 同步」';
+
+      empty.appendChild(icon);
+      empty.appendChild(title);
+      empty.appendChild(sub);
+
+      if (mailState.syncErrors.length > 0 || mailState.messages.length === 0) {
+        const cfgBtn = document.createElement('button');
+        cfgBtn.type = 'button';
+        cfgBtn.className = 'mail-action-chip accent';
+        cfgBtn.style.marginTop = '6px';
+        cfgBtn.textContent = '⚙️ 開啟郵件與 AI 設定';
+        cfgBtn.addEventListener('click', () => bridge().openSettings('mail'));
+        empty.appendChild(cfgBtn);
+      }
+
       frag.appendChild(empty);
       mEl.listContainer.replaceChildren(frag);
       return;
@@ -1803,7 +1841,12 @@
     if (target === 'mail') {
       renderMailList();
       renderStatusBanner();
-      if (!mailState.lastSyncAt || Date.now() - mailState.lastSyncAt > 3 * 60 * 1000) {
+      if (
+        !mailState.lastSyncAt ||
+        mailState.messages.length === 0 ||
+        mailState.syncErrors.length > 0 ||
+        Date.now() - mailState.lastSyncAt > 3 * 60 * 1000
+      ) {
         syncAllMail({ silent: true });
       }
     } else {
@@ -2294,6 +2337,29 @@
       });
     }
 
+    // 測試 Gmail 收信連線（確認 GAS Code.gs 是否已升級至 v2.1.0）
+    if (mEl.testGmailMailBtn) {
+      mEl.testGmailMailBtn.addEventListener('click', async () => {
+        const b = bridge();
+        if (!b || !b.isGasConfigured()) {
+          mEl.gmailStatusText.textContent = '❌ 請先至「🔗 日曆」分頁填寫並儲存 GAS Web App 網址與 API Token';
+          mEl.gmailStatusText.className = 'helper-text err';
+          return;
+        }
+        mEl.gmailStatusText.textContent = '測試 Gmail 收信端點中…';
+        mEl.gmailStatusText.className = 'helper-text';
+        try {
+          const res = await b.gasGet({ action: 'getMailList', limit: 3, folder: 'inbox' });
+          const count = Array.isArray(res.messages) ? res.messages.length : 0;
+          mEl.gmailStatusText.textContent = `✅ Gmail 收信正常（Code.gs v${res.apiVersion || '2.1.0'}，收件匣未讀 ${res.unreadCount || 0} 封，已讀到 ${count} 封樣本）`;
+          mEl.gmailStatusText.className = 'helper-text ok';
+        } catch (err) {
+          mEl.gmailStatusText.textContent = `❌ ${formatGmailSyncError(err)}`;
+          mEl.gmailStatusText.className = 'helper-text err';
+        }
+      });
+    }
+
     // 快捷鍵：Alt+1 切日曆、Alt+2 切郵件
     document.addEventListener('keydown', (e) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -2323,6 +2389,9 @@
       }
       if (cachedMail.unreadCounts) {
         mailState.unreadCounts = { ...mailState.unreadCounts, ...cachedMail.unreadCounts };
+      }
+      if (Array.isArray(cachedMail.syncErrors)) {
+        mailState.syncErrors = cachedMail.syncErrors;
       }
       mailState.lastSyncAt = cachedMail.lastSyncAt || null;
       mailState.isDemoMail = Boolean(cachedMail.isDemoMail);

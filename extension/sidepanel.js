@@ -8,7 +8,7 @@
   const STORAGE_KEY_SETTINGS = 'smartcal_settings_v1';
   const STORAGE_KEY_CACHE = 'smartcal_cache_v1';
   const STORAGE_KEY_WEATHER_CACHE = 'smartcal_weather_cache_v1';
-  const REQUIRED_GAS_VERSION = '1.6.0';
+  const REQUIRED_GAS_VERSION = '2.1.0';
   const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
   const WEATHER_TTL_MS = 15 * 60 * 1000;
   const MAX_CACHED_MONTHS = 6;
@@ -4218,7 +4218,7 @@
   }
 
   function setActiveSettingsTab(tabName) {
-    const valid = ['appearance', 'account', 'weather', 'holidays'];
+    const valid = ['appearance', 'account', 'mail', 'weather', 'holidays'];
     const target = valid.includes(tabName) ? tabName : 'appearance';
     state.activeSettingsTab = target;
     el.settingsTabBtns.forEach((btn) => {

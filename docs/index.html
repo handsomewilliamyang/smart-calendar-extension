@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Calendar 智慧月曆 & 整合收件匣</title>
   <meta name="description" content="整合 Google 行事曆、Gmail／Outlook／Yahoo 統一收件匣與 AI 自動整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
-  <link rel="stylesheet" href="sidepanel.css?v=2.1.1" />
+  <link rel="stylesheet" href="sidepanel.css?v=2.1.2" />
 </head>
 <body>
   <div id="app" class="app-shell" data-view="calendar">
@@ -119,7 +119,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至最新版，更新後可啟用跨日／重複／提醒／編輯待辦／整年搜尋</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.1.0</strong>，更新部署後可啟用 Gmail 收發信、自動整理與 AI 摘要</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -668,7 +668,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.1.1</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.1.2</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -677,7 +677,7 @@
         <div class="settings-tab-bar" role="tablist" aria-label="設定分類">
           <button type="button" class="settings-tab-btn active" data-settings-tab="appearance" role="tab" aria-selected="true">🎨 外觀</button>
           <button type="button" class="settings-tab-btn" data-settings-tab="account" role="tab" aria-selected="false">🔗 日曆</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="mail" role="tab" aria-selected="false">📬 郵件與 AI</button>
+          <button type="button" class="settings-tab-btn" data-settings-tab="mail" role="tab" aria-selected="false">📬 郵件AI</button>
           <button type="button" class="settings-tab-btn" data-settings-tab="weather" role="tab" aria-selected="false">🌤️ 天氣</button>
           <button type="button" class="settings-tab-btn" data-settings-tab="holidays" role="tab" aria-selected="false">🏮 假期</button>
         </div>
@@ -939,7 +939,18 @@
               <input id="mailGmailEnabledToggle" type="checkbox" checked />
               <span>啟用 Gmail 原生收發信與自動整理（需將 Code.gs 升級至 v2.1.0）</span>
             </label>
+            <div class="settings-btn-row">
+              <button id="testGmailMailBtn" type="button" class="secondary-btn">🧪 測試 Gmail 收信</button>
+            </div>
             <p id="mailGmailStatusText" class="helper-text"></p>
+            <details class="mail-setup-tip">
+              <summary>若測試顯示「未知的 GET action」，代表需升級 Code.gs 至 v2.1.0</summary>
+              <ol>
+                <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（記得保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
+                <li>點右上角「部署」→「管理部署作業」→ 點鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
+                <li>若曾新增 Gmail 權限，可在編輯器執行一次 <code>setupMailAutoOrganizeTrigger</code> 完成授權。</li>
+              </ol>
+            </details>
 
             <div class="settings-divider"></div>
             <div class="settings-section-title">2. Outlook / Hotmail（Microsoft Graph OAuth）</div>
@@ -1060,7 +1071,7 @@
     </div>
   </div>
 
-  <script src="sidepanel.js?v=2.1.1"></script>
-  <script src="mail.js?v=2.1.1"></script>
+  <script src="sidepanel.js?v=2.1.2"></script>
+  <script src="mail.js?v=2.1.2"></script>
 </body>
 </html>
