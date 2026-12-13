@@ -52,12 +52,12 @@
     mailWorkspace: document.getElementById('mailWorkspace'),
 
     folderBtns: Array.from(document.querySelectorAll('.mail-cat-chip[data-mail-folder]')),
-    userLabelsBar: document.getElementById('mailUserLabelsBar'),
+    moreFolderSelect: document.getElementById('mailMoreFolderSelect'),
+    userLabelsOptGroup: document.getElementById('mailUserLabelsOptGroup'),
     accountLabel: document.getElementById('mailAccountLabel'),
 
     smartCleanBtn: document.getElementById('mailSmartCleanBtn'),
     markAllReadBtn: document.getElementById('mailMarkAllReadBtn'),
-    composeBtn: document.getElementById('mailComposeBtn'),
     fabComposeBtn: document.getElementById('mailFabComposeBtn'),
     toggleSearchBtn: document.getElementById('mailToggleSearchBtn'),
     syncBtn: document.getElementById('mailSyncBtn'),
@@ -839,41 +839,59 @@
       mEl.mailNavUnreadBadge.classList.toggle('hidden', unread <= 0);
     }
     if (mEl.accountLabel) {
-      const label = mailState.accountEmail || 'Gmail 收件匣';
+      const label = mailState.accountEmail || 'Gmail';
       mEl.accountLabel.textContent = unread > 0 ? `${label} (${unread})` : label;
     }
     if (mEl.mailSyncMeta) {
       if (mailState.isSyncing) mEl.mailSyncMeta.textContent = '同步中…';
-      else if (mailState.isDemoMail) mEl.mailSyncMeta.textContent = '預覽示範';
+      else if (mailState.isDemoMail) mEl.mailSyncMeta.textContent = '示範';
       else if (mailState.lastSyncAt) {
         const t = new Date(mailState.lastSyncAt);
-        mEl.mailSyncMeta.textContent = `已同步 ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+        mEl.mailSyncMeta.textContent = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
       }
     }
   }
 
   function renderUserLabelsBar() {
-    if (!mEl.userLabelsBar) return;
+    if (!mEl.userLabelsOptGroup) return;
     const frag = document.createDocumentFragment();
-    (mailState.gmailUserLabels || []).forEach((lb) => {
-      const folderKey = `label:${lb.name}`;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `mail-cat-chip${mailState.activeFolder === folderKey ? ' active' : ''}`;
-      btn.dataset.mailFolder = folderKey;
-      btn.textContent = lb.unreadCount > 0 ? `🏷️ ${lb.name} (${lb.unreadCount})` : `🏷️ ${lb.name}`;
-      btn.addEventListener('click', () => selectMailFolder(folderKey));
-      frag.appendChild(btn);
-    });
-    mEl.userLabelsBar.replaceChildren(frag);
+    const labels = mailState.gmailUserLabels || [];
+    if (labels.length === 0) {
+      const emptyOpt = document.createElement('option');
+      emptyOpt.disabled = true;
+      emptyOpt.textContent = '（尚未建立自訂標籤）';
+      frag.appendChild(emptyOpt);
+    } else {
+      labels.forEach((lb) => {
+        const opt = document.createElement('option');
+        opt.value = `label:${lb.name}`;
+        opt.textContent = lb.unreadCount > 0 ? `🏷️ ${lb.name} (${lb.unreadCount})` : `🏷️ ${lb.name}`;
+        frag.appendChild(opt);
+      });
+    }
+    mEl.userLabelsOptGroup.replaceChildren(frag);
+    syncMoreFolderSelectUI();
+  }
+
+  function syncMoreFolderSelectUI() {
+    if (!mEl.moreFolderSelect) return;
+    const primaryTabs = new Set(['inbox', 'unread', 'primary', 'starred', 'promotions']);
+    if (primaryTabs.has(mailState.activeFolder)) {
+      mEl.moreFolderSelect.value = '';
+      mEl.moreFolderSelect.classList.remove('active-more');
+    } else {
+      mEl.moreFolderSelect.value = mailState.activeFolder;
+      mEl.moreFolderSelect.classList.add('active-more');
+    }
   }
 
   function selectMailFolder(folderKey) {
     mailState.activeFolder = folderKey;
     if (mailState.selectedId) closeReaderToList();
-    document.querySelectorAll('.mail-cat-chip[data-mail-folder]').forEach((btn) => {
+    mEl.folderBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mailFolder === folderKey);
     });
+    syncMoreFolderSelectUI();
     if (mailState.isDemoMail) renderMailList();
     else syncGmail({ silent: true });
   }
@@ -1157,6 +1175,19 @@
       btn.addEventListener('click', () => selectMailFolder(btn.dataset.mailFolder || 'inbox'));
     });
 
+    if (mEl.moreFolderSelect) {
+      mEl.moreFolderSelect.addEventListener('change', () => {
+        const val = mEl.moreFolderSelect.value;
+        if (!val) return;
+        if (val === '__open_filters__') {
+          window.open('https://mail.google.com/mail/u/0/#settings/filters', '_blank', 'noopener,noreferrer');
+          syncMoreFolderSelectUI();
+          return;
+        }
+        selectMailFolder(val);
+      });
+    }
+
     if (mEl.toggleSearchBtn && mEl.searchBar) {
       mEl.toggleSearchBtn.addEventListener('click', () => {
         const willOpen = mEl.searchBar.classList.contains('hidden');
@@ -1193,7 +1224,6 @@
     if (mEl.smartCleanBtn) mEl.smartCleanBtn.addEventListener('click', openSmartCleanModal);
     if (mEl.markAllReadBtn) mEl.markAllReadBtn.addEventListener('click', handleMarkAllRead);
     if (mEl.syncBtn) mEl.syncBtn.addEventListener('click', () => syncGmail());
-    if (mEl.composeBtn) mEl.composeBtn.addEventListener('click', openComposeModal);
     if (mEl.fabComposeBtn) mEl.fabComposeBtn.addEventListener('click', openComposeModal);
     if (mEl.openSettingsBannerBtn) mEl.openSettingsBannerBtn.addEventListener('click', () => bridge().openSettings('mail'));
 
