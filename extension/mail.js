@@ -23,10 +23,14 @@
     '#455a64', '#2e7d32', '#6a1b9a', '#00838f', '#546e7a'
   ];
 
+  const FOLDER_CACHE_TTL_MS = 45 * 1000;
+  let mailSyncSeq = 0;
+
   const mailState = {
     view: 'calendar', // 'calendar' | 'mail'
     settings: { ...DEFAULT_MAIL_SETTINGS },
     messages: [],
+    folderCache: new Map(), // folderKey -> { messages, ts }
     unreadCount: 0,
     accountEmail: '',
     gmailUserLabels: [], // [{ name, unreadCount }]
@@ -220,7 +224,7 @@
   function formatGmailError(err) {
     const raw = (err && err.message) ? String(err.message) : String(err || '');
     if (/未知的 GET action|未知的 POST action|getMailList|previewSmartClean|runSmartClean/i.test(raw)) {
-      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.3.2 並點「管理部署作業 → 建立新版本 → 部署」';
+      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.3.3 並點「管理部署作業 → 建立新版本 → 部署」';
     }
     return raw;
   }
@@ -358,8 +362,8 @@
     });
   }
 
-  async function syncGmail({ silent = false, q = null } = {}) {
-    if (mailState.isSyncing) return;
+  async function syncGmail({ silent = false, q = null, force = false } = {}) {
+    const reqSeq = ++mailSyncSeq;
     mailState.isSyncing = true;
     mailState.syncError = '';
     const query = q !== null ? q : mailState.searchQuery.trim();
@@ -387,21 +391,41 @@
       }
 
       mailState.isDemoMail = false;
-      const data = await bridge().gasGet({ action: 'getMailList', limit: 30, folder, q: query });
+      const needLabels = Boolean(force || mailState.gmailUserLabels.length === 0);
+      const reqParams = {
+        action: 'getMailList',
+        limit: 20,
+        folder,
+        q: query,
+        includeLabels: needLabels ? '1' : '0'
+      };
+      if (force) reqParams.nocache = '1';
 
-      mailState.accountEmail = data.email || mailState.accountEmail || 'Gmail';
-      if (Array.isArray(data.userLabels)) {
-        mailState.gmailUserLabels = data.userLabels;
-      }
-      mailState.messages = (data.messages || []).map((m) => ({
+      const data = await bridge().gasGet(reqParams);
+      const parsedList = (data.messages || []).map((m) => ({
         ...m,
         labels: Array.isArray(m.labels) ? m.labels : []
       }));
-      mailState.unreadCount = Number(data.unreadCount || 0);
+
+      // 即使使用者在等待時已切到其他分類，仍先存入該分類快取，讓切回去時秒開
+      if (!query) {
+        mailState.folderCache.set(folder, { messages: parsedList, ts: Date.now() });
+      }
+      if (data.email) mailState.accountEmail = data.email;
+      if (Array.isArray(data.userLabels)) {
+        mailState.gmailUserLabels = data.userLabels;
+      }
+      if (typeof data.unreadCount === 'number') {
+        mailState.unreadCount = Number(data.unreadCount || 0);
+      }
+
+      if (reqSeq !== mailSyncSeq) return;
+
+      mailState.messages = parsedList;
       mailState.lastSyncAt = Date.now();
 
       renderHeaderAndAccountBar();
-      renderUserLabelsBar();
+      if (Array.isArray(data.userLabels)) renderUserLabelsBar();
       renderStatusBanner();
       renderMailList();
       await saveMailCache();
@@ -410,6 +434,7 @@
         toast(`已同步 ${mailState.messages.length} 封 Gmail 信件`);
       }
     } catch (err) {
+      if (reqSeq !== mailSyncSeq) return;
       mailState.syncError = formatGmailError(err);
       renderHeaderAndAccountBar();
       renderStatusBanner();
@@ -417,9 +442,11 @@
       await saveMailCache();
       if (!silent) toast(`Gmail 同步失敗：${mailState.syncError}`, true);
     } finally {
-      mailState.isSyncing = false;
-      if (mEl.syncBtn) mEl.syncBtn.classList.remove('spinning');
-      renderHeaderAndAccountBar();
+      if (reqSeq === mailSyncSeq) {
+        mailState.isSyncing = false;
+        if (mEl.syncBtn) mEl.syncBtn.classList.remove('spinning');
+        renderHeaderAndAccountBar();
+      }
     }
   }
 
@@ -484,7 +511,7 @@
       } else {
         renderCleanCount(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, null);
         if (mEl.cleanCountTrash14d) mEl.cleanCountTrash14d.textContent = '需升級 GAS';
-        if (mEl.cleanSamplesTrash14d) mEl.cleanSamplesTrash14d.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.3.2 並「建立新版本」部署';
+        if (mEl.cleanSamplesTrash14d) mEl.cleanSamplesTrash14d.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.3.3 並「建立新版本」部署';
       }
       renderCleanCount(mEl.cleanCountPromotions, mEl.cleanSamplesPromotions, p.promotions);
       renderCleanCount(mEl.cleanCountSocial, mEl.cleanSamplesSocial, p.social);
@@ -543,7 +570,8 @@
       } else {
         toast(`🧹 整理完成！${parts.join('、')}`);
       }
-      await syncGmail({ silent: true });
+      mailState.folderCache.clear();
+      await syncGmail({ silent: true, force: true });
       if (bills > 0 && bridge().refreshCalendar) bridge().refreshCalendar();
     } catch (err) {
       toast(`整理失敗：${formatGmailError(err)}`, true);
@@ -772,6 +800,12 @@
 
     try {
       await bridge().gasPost({ action: 'mailAction', op, messageId: msg.id, threadId: msg.threadId, labelName });
+      // 同步更新或清除其他分類快取，避免切分類時看到已刪除／已封存／狀態過期的信件
+      mailState.folderCache.clear();
+      mailState.folderCache.set(mailState.activeFolder || 'inbox', {
+        messages: mailState.messages.slice(),
+        ts: Date.now()
+      });
       await saveMailCache();
       if (!silent) {
         const names = { markRead: '已標記為已讀', markUnread: '已標記為未讀', star: '已加星號', unstar: '已取消星號', archive: '已封存', trash: '已移至垃圾桶', applyLabel: `已套用標籤「${labelName}」`, removeLabel: `已移除標籤「${labelName}」` };
@@ -804,6 +838,7 @@
       await bridge().gasPost({ action: 'mailAction', op: 'markAllRead' });
       mailState.messages.forEach((m) => { m.unread = false; });
       mailState.unreadCount = 0;
+      mailState.folderCache.clear();
       renderHeaderAndAccountBar();
       renderMailList();
       await saveMailCache();
@@ -920,8 +955,36 @@
       btn.classList.toggle('active', btn.dataset.mailFolder === folderKey);
     });
     syncMoreFolderSelectUI();
-    if (mailState.isDemoMail) renderMailList();
-    else syncGmail({ silent: true });
+    if (mailState.isDemoMail) {
+      renderMailList();
+      return;
+    }
+
+    // 1. 優先秒開該分類的記憶體快取（45 秒內免重打 GAS；超過 45 秒先顯示快取再背景更新）
+    const cached = mailState.folderCache.get(folderKey);
+    if (cached && Array.isArray(cached.messages)) {
+      mailState.messages = cached.messages;
+      renderMailList();
+      if (Date.now() - cached.ts < FOLDER_CACHE_TTL_MS && !mailState.searchQuery.trim()) {
+        return;
+      }
+      syncGmail({ silent: true });
+      return;
+    }
+
+    // 2. 尚未快取「未讀／星號」時，先從收件匣快取即時過濾預覽，同時背景抓取完整清單
+    const inboxCached = mailState.folderCache.get('inbox');
+    if (inboxCached && Array.isArray(inboxCached.messages)) {
+      if (folderKey === 'unread') {
+        mailState.messages = inboxCached.messages.filter((m) => m.unread);
+        renderMailList();
+      } else if (folderKey === 'starred') {
+        mailState.messages = inboxCached.messages.filter((m) => m.starred);
+        renderMailList();
+      }
+    }
+
+    syncGmail({ silent: true });
   }
 
   function renderStatusBanner() {
@@ -1179,7 +1242,7 @@
     if (mEl.gmailStatusText) {
       const b = bridge();
       if (b && b.isGasConfigured()) {
-        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.3.2 並點上方「🧪 測試 Gmail 收信」）';
+        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.3.3 並點上方「🧪 測試 Gmail 收信」）';
         mEl.gmailStatusText.className = 'helper-text ok';
       } else {
         mEl.gmailStatusText.textContent = 'ℹ️ 請先至「🔗 日曆」分頁填寫 GAS Web App 網址與 API Token，即可自動啟用 Gmail。';
@@ -1251,7 +1314,7 @@
 
     if (mEl.smartCleanBtn) mEl.smartCleanBtn.addEventListener('click', openSmartCleanModal);
     if (mEl.markAllReadBtn) mEl.markAllReadBtn.addEventListener('click', handleMarkAllRead);
-    if (mEl.syncBtn) mEl.syncBtn.addEventListener('click', () => syncGmail());
+    if (mEl.syncBtn) mEl.syncBtn.addEventListener('click', () => syncGmail({ force: true }));
     if (mEl.fabComposeBtn) mEl.fabComposeBtn.addEventListener('click', openComposeModal);
     if (mEl.openSettingsBannerBtn) mEl.openSettingsBannerBtn.addEventListener('click', () => bridge().openSettings('mail'));
 
@@ -1411,7 +1474,7 @@
         try {
           const res = await b.gasGet({ action: 'getMailList', limit: 3, folder: 'inbox' });
           const lbCount = Array.isArray(res.userLabels) ? res.userLabels.length : 0;
-          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.3.2'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
+          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.3.3'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
           mEl.gmailStatusText.className = 'helper-text ok';
         } catch (err) {
           mEl.gmailStatusText.textContent = `❌ ${formatGmailError(err)}`;
@@ -1456,6 +1519,10 @@
     if (cachedMail && typeof cachedMail === 'object') {
       if (Array.isArray(cachedMail.messages) && cachedMail.messages.length > 0) {
         mailState.messages = cachedMail.messages;
+        mailState.folderCache.set('inbox', {
+          messages: cachedMail.messages,
+          ts: Number(cachedMail.lastSyncAt || 0)
+        });
       }
       if (cachedMail.unreadCounts) {
         mailState.unreadCount = Number(cachedMail.unreadCounts.gmail ?? cachedMail.unreadCounts.all ?? 0);
@@ -1474,6 +1541,16 @@
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('view') === 'mail') {
       setAppView('mail');
+    } else if (isGmailReady()) {
+      // 開啟月曆後於背景靜默預熱收件匣（超過 2 分鐘未同步才抓），點「📬 郵件」即可秒開最新信件
+      const stale = !mailState.lastSyncAt || Date.now() - mailState.lastSyncAt > 2 * 60 * 1000;
+      if (stale) {
+        setTimeout(() => {
+          if (mailState.view === 'calendar' && !mailState.isSyncing && isGmailReady()) {
+            syncGmail({ silent: true });
+          }
+        }, 1200);
+      }
     }
   }
 
@@ -1482,7 +1559,7 @@
     onSettingsTabVisible: populateMailSettingsUI,
     onSettingsSave: saveMailSettingsFromUI,
     setView: setAppView,
-    syncNow: () => syncGmail()
+    syncNow: () => syncGmail({ force: true })
   };
 
   document.addEventListener('DOMContentLoaded', () => {

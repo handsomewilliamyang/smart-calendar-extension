@@ -8,7 +8,7 @@
   const STORAGE_KEY_SETTINGS = 'smartcal_settings_v1';
   const STORAGE_KEY_CACHE = 'smartcal_cache_v1';
   const STORAGE_KEY_WEATHER_CACHE = 'smartcal_weather_cache_v1';
-  const REQUIRED_GAS_VERSION = '2.3.2';
+  const REQUIRED_GAS_VERSION = '2.3.3';
   const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
   const WEATHER_TTL_MS = 15 * 60 * 1000;
   const MAX_CACHED_MONTHS = 6;
@@ -888,6 +888,8 @@
   async function syncMonthData(opts = false) {
     const showSuccessToast = typeof opts === 'boolean' ? opts : Boolean(opts && opts.showSuccessToast);
     const silent = typeof opts === 'object' && opts !== null ? Boolean(opts.silent) : false;
+    const skipTasks = typeof opts === 'object' && opts !== null ? Boolean(opts.skipTasks) : false;
+    const maxCacheAgeMs = typeof opts === 'object' && opts !== null && opts.maxCacheAgeMs ? Number(opts.maxCacheAgeMs) : 0;
 
     if (state.isDemoMode) {
       renderAll();
@@ -895,10 +897,22 @@
       return;
     }
 
-    const reqSeq = ++syncRequestSeq;
     const targetYear = state.viewYear;
     const targetMonth = state.viewMonth;
     const targetMonthKey = getMonthKey(targetYear, targetMonth);
+
+    // 若只是翻月瀏覽且該月快取仍非常新鮮（例如 90 秒內），直接沿用不重複呼叫 GAS
+    if (maxCacheAgeMs > 0) {
+      const cachedMonth = state.monthCache[targetMonthKey];
+      if (cachedMonth && cachedMonth.syncedAt) {
+        const age = Date.now() - new Date(cachedMonth.syncedAt).getTime();
+        if (!isNaN(age) && age >= 0 && age < maxCacheAgeMs) {
+          return;
+        }
+      }
+    }
+
+    const reqSeq = ++syncRequestSeq;
 
     state.isLoading = true;
     el.refreshBtn.classList.add('spinning');
@@ -909,11 +923,15 @@
 
     try {
       const range = getVisibleRangeForMonth(targetYear, targetMonth);
-      const data = await gasGet({
+      const reqParams = {
         action: 'getMonthData',
         start: range.start,
         end: range.end
-      });
+      };
+      if (skipTasks && state.lastSyncAt) {
+        reqParams.skipTasks = '1';
+      }
+      const data = await gasGet(reqParams);
 
       // 若使用者已快速切到其他月份，僅存入該月快取而不覆蓋目前畫面
       const syncedAt = new Date().toISOString();
@@ -932,9 +950,11 @@
 
       state.calendars = calendars;
       state.events = normalizedEvents;
-      state.tasks = data.tasks || [];
-      state.taskLists = data.taskLists || [];
-      state.tasksEnabled = data.tasksEnabled !== false;
+      if (!data.tasksSkipped) {
+        state.tasks = data.tasks || [];
+        state.taskLists = data.taskLists || [];
+        state.tasksEnabled = data.tasksEnabled !== false;
+      }
       state.lastSyncAt = syncedAt;
       state.gasApiVersion = data.apiVersion || null;
 
@@ -942,7 +962,7 @@
 
       renderAll();
       updateGasUpgradeBanner();
-      if (!state.tasksEnabled && data.tasksError) {
+      if (!data.tasksSkipped && !state.tasksEnabled && data.tasksError) {
         showToast(data.tasksError, 4500);
       } else if (showSuccessToast) {
         showToast('已同步最新行事曆與 Tasks');
@@ -4705,7 +4725,7 @@
     }
     renderMonthlyCalendar();
     renderAgenda();
-    syncMonthData({ silent: true });
+    syncMonthData({ silent: true, skipTasks: true, maxCacheAgeMs: 90 * 1000 });
   }
 
   function jumpToToday() {
@@ -4728,7 +4748,7 @@
       renderMonthlyCalendar();
     }
     renderAgenda();
-    syncMonthData({ silent: true });
+    syncMonthData({ silent: true, skipTasks: true, maxCacheAgeMs: 90 * 1000 });
   }
 
   function moveSelectedDateBy(deltaDays) {
@@ -4747,7 +4767,7 @@
       }
       renderMonthlyCalendar();
       renderAgenda();
-      syncMonthData({ silent: true });
+      syncMonthData({ silent: true, skipTasks: true, maxCacheAgeMs: 90 * 1000 });
     } else {
       if (!selectCalendarDayCell(nextKey)) {
         renderMonthlyCalendar();

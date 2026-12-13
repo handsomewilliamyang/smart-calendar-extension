@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '2.3.2';
+const API_VERSION = '2.3.3';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -97,22 +97,27 @@ function doGet(e) {
       if (!startStr || !endStr) {
         throw new Error('缺少 start 或 end 參數 (格式 YYYY-MM-DD)');
       }
+      const skipTasks = params.skipTasks === '1';
       const calPayload = getCalendarEvents_(startStr, endStr);
-      const tasksPayload = getGoogleTasks_();
+      const tasksPayload = skipTasks ? null : getGoogleTasks_();
       const lastScan = PropertiesService.getScriptProperties().getProperty('LAST_BILL_SCAN_AT') || null;
 
-      return jsonResponse_({
+      const respObj = {
         ok: true,
         apiVersion: API_VERSION,
         timeZone: Session.getScriptTimeZone(),
         calendars: calPayload.calendars,
         events: calPayload.events,
-        taskLists: tasksPayload.taskLists,
-        tasks: tasksPayload.tasks,
-        tasksEnabled: tasksPayload.enabled,
-        tasksError: tasksPayload.error || null,
+        tasksSkipped: skipTasks,
         lastBillScanAt: lastScan
-      });
+      };
+      if (tasksPayload) {
+        respObj.taskLists = tasksPayload.taskLists;
+        respObj.tasks = tasksPayload.tasks;
+        respObj.tasksEnabled = tasksPayload.enabled;
+        respObj.tasksError = tasksPayload.error || null;
+      }
+      return jsonResponse_(respObj);
     }
 
     if (action === 'searchEvents') {
@@ -125,10 +130,12 @@ function doGet(e) {
     }
 
     if (action === 'getMailList') {
-      const limit = Math.min(50, Math.max(1, Number(params.limit) || 25));
+      const limit = Math.min(50, Math.max(1, Number(params.limit) || 20));
       const folder = String(params.folder || 'inbox');
       const q = String(params.q || '').trim();
-      const mailPayload = getGmailList_(limit, folder, q);
+      const includeLabels = params.includeLabels !== '0';
+      const noCache = params.nocache === '1';
+      const mailPayload = getGmailList_(limit, folder, q, includeLabels, noCache);
       return jsonResponse_({
         ok: true,
         apiVersion: API_VERSION,
@@ -267,8 +274,7 @@ function getCalendarEvents_(startStr, endStr) {
 
   // 讀取帳號內全部日曆（不因 isHidden 過濾，讓插件內自由勾選顯示或寫入）
   const calendars = CalendarApp.getAllCalendars();
-
-  const calendarList = calendars.map(function (cal) {
+  const calEntries = calendars.map(function (cal) {
     let isPrimary = false;
     let writable = false;
     try {
@@ -277,12 +283,27 @@ function getCalendarEvents_(startStr, endStr) {
     try {
       writable = cal.isOwnedByMe();
     } catch (e) {}
+    const id = cal.getId();
+    const name = cal.getName();
+    const color = cal.getColor() || '#2563eb';
     return {
-      id: cal.getId(),
-      name: cal.getName(),
-      color: cal.getColor() || '#2563eb',
+      cal: cal,
+      id: id,
+      name: name,
+      color: color,
       writable: writable,
-      isPrimary: isPrimary
+      isPrimary: isPrimary,
+      isBirthdays: /#contacts@group\.v\.calendar\.google\.com/i.test(id) || /^Birthdays$|^生日$/i.test(name)
+    };
+  });
+
+  const calendarList = calEntries.map(function (c) {
+    return {
+      id: c.id,
+      name: c.name,
+      color: c.color,
+      writable: c.writable,
+      isPrimary: c.isPrimary
     };
   });
 
@@ -302,22 +323,20 @@ function getCalendarEvents_(startStr, endStr) {
     : { id: '__birthdays__', name: 'Birthdays', color: '#8e24aa' };
   let foundVirtualBirthday = false;
 
+  const nowMs = Date.now();
   const results = [];
   const seenKeys = {};
 
-  calendars.forEach(function (cal) {
-    const calId = cal.getId();
-    const calName = cal.getName();
-    const calColor = cal.getColor() || '#2563eb';
-    let isPrimaryCal = false;
-    try {
-      isPrimaryCal = cal.isMyPrimaryCalendar();
-    } catch (e) {}
-    const isBirthdaysCal =
-      /#contacts@group\.v\.calendar\.google\.com/i.test(calId) || /^Birthdays$|^生日$/i.test(calName);
+  calEntries.forEach(function (entry) {
+    const cal = entry.cal;
+    const calId = entry.id;
+    const calName = entry.name;
+    const calColor = entry.color;
+    const isPrimaryCal = entry.isPrimary;
+    const isBirthdaysCal = entry.isBirthdays;
+    const isWritableCal = entry.writable;
 
     let events = [];
-
     try {
       events = cal.getEvents(startDate, endDate);
     } catch (e) {
@@ -375,20 +394,25 @@ function getCalendarEvents_(startStr, endStr) {
       const evColorId = ev.getColor() || '';
       const resolvedColor = resolveEventColorHex_(evColorId, effectiveCalColor, isBill);
 
+      // 僅對可寫入日曆讀取 isRecurring，並僅對未來／進行中非全天事件讀取提醒，大幅減少 GAS RPC 次數
       let isRecurring = false;
-      try {
-        isRecurring = Boolean(ev.isRecurringEvent());
-      } catch (e) {}
+      if (isWritableCal) {
+        try {
+          isRecurring = Boolean(ev.isRecurringEvent());
+        } catch (e) {}
+      }
 
       let popupReminders = [];
-      try {
-        const rawRem = ev.getPopupReminders();
-        if (Array.isArray(rawRem)) {
-          popupReminders = rawRem.filter(function (m) {
-            return typeof m === 'number' && !isNaN(m) && m >= 0;
-          });
-        }
-      } catch (e) {}
+      if (isWritableCal && !isAllDay && endTime.getTime() >= nowMs - 3600000) {
+        try {
+          const rawRem = ev.getPopupReminders();
+          if (Array.isArray(rawRem)) {
+            popupReminders = rawRem.filter(function (m) {
+              return typeof m === 'number' && !isNaN(m) && m >= 0;
+            });
+          }
+        } catch (e) {}
+      }
 
       results.push({
         id: evId,
@@ -1228,8 +1252,41 @@ function parseFromHeader_(rawFrom) {
   return { name: s || '(未知寄件者)', email: s };
 }
 
-function getGmailList_(limit, folder, q) {
+function getCachedGmailUserLabels_(forceRefresh) {
+  const cacheKey = 'smartcal_gmail_labels_v1';
+  let cache = null;
+  try {
+    cache = CacheService.getUserCache();
+    if (!forceRefresh && cache) {
+      const hit = cache.get(cacheKey);
+      if (hit) {
+        return JSON.parse(hit);
+      }
+    }
+  } catch (e) {}
+
+  const userLabels = [];
+  try {
+    GmailApp.getUserLabels().slice(0, 30).forEach(function (lb) {
+      // 不在迴圈內呼叫 lb.getUnreadCount()，避免高達 30 次額外 RPC 拖慢同步速度
+      userLabels.push({
+        name: lb.getName(),
+        unreadCount: 0
+      });
+    });
+    userLabels.sort(function (a, b) {
+      return a.name.localeCompare(b.name);
+    });
+    if (cache) {
+      cache.put(cacheKey, JSON.stringify(userLabels), 600);
+    }
+  } catch (e) {}
+  return userLabels;
+}
+
+function getGmailList_(limit, folder, q, includeLabels, noCache) {
   let query = 'in:inbox';
+  let activeLabelName = '';
   if (folder === 'unread') {
     query = 'in:inbox is:unread';
   } else if (folder === 'primary') {
@@ -1253,6 +1310,7 @@ function getGmailList_(limit, folder, q) {
   } else if (folder && folder.indexOf('label:') === 0) {
     const lbRaw = folder.slice(6).replace(/"/g, '').trim();
     if (lbRaw) {
+      activeLabelName = lbRaw;
       query = 'label:"' + lbRaw + '" -in:trash';
     }
   }
@@ -1260,6 +1318,7 @@ function getGmailList_(limit, folder, q) {
     query = query + ' ' + q;
   }
 
+  // 1. 一次搜尋取得討論串清單（1 RPC）
   const threads = GmailApp.search(query, 0, limit);
   const unreadCount = GmailApp.getInboxUnreadCount();
   let userEmail = '';
@@ -1267,42 +1326,54 @@ function getGmailList_(limit, folder, q) {
     userEmail = Session.getActiveUser().getEmail() || '';
   } catch (e) {}
 
-  // 讀取使用者在 Gmail 原本建立的所有標籤（依使用者 Gmail 篩選規則自動分類好的標籤）
-  const userLabels = [];
-  try {
-    GmailApp.getUserLabels().slice(0, 30).forEach(function (lb) {
-      userLabels.push({
-        name: lb.getName(),
-        unreadCount: lb.getUnreadCount()
-      });
-    });
-    userLabels.sort(function (a, b) {
-      return a.name.localeCompare(b.name);
-    });
-  } catch (e) {}
+  // 2. 僅在需要時回傳快取的使用者標籤清單（快取命中 0 RPC）
+  const userLabels = includeLabels === false ? null : getCachedGmailUserLabels_(Boolean(noCache));
+
+  // 3. 關鍵加速：使用官方批次 API 一次取回所有討論串的信件（1 RPC 取代 20~30 次 RPC）
+  const threadMessages = threads.length > 0 ? GmailApp.getMessagesForThreads(threads) : [];
+
+  // 4. 用 1 次批次搜尋取代每封 thread.isImportant()（僅於有未讀信時查詢，供桌面通知使用）
+  const importantIdMap = {};
+  if (unreadCount > 0 && !q && (folder === 'inbox' || folder === 'primary' || folder === 'unread')) {
+    try {
+      const impThreads = GmailApp.search('in:inbox is:unread is:important', 0, 10);
+      for (var k = 0; k < impThreads.length; k++) {
+        importantIdMap[impThreads[k].getId()] = true;
+      }
+    } catch (e) {}
+  }
 
   const messagesOut = [];
 
-  threads.forEach(function (thread) {
-    const msgs = thread.getMessages();
-    if (!msgs || msgs.length === 0) return;
+  for (var i = 0; i < threads.length; i++) {
+    const thread = threads[i];
+    const msgs = threadMessages[i];
+    if (!msgs || msgs.length === 0) continue;
+
     const latest = msgs[msgs.length - 1];
     const subject = latest.getSubject() || '(無主旨)';
     const rawFrom = latest.getFrom() || '';
     const parsedFrom = parseFromHeader_(rawFrom);
-    const plain = (latest.getPlainBody() || '').replace(/\s+/g, ' ').trim();
-    const snippet = plain.slice(0, 280);
+    // 先截取前 650 字再做空白壓縮，避免對數百 KB 行銷信整篇跑正規表達式
+    const snippet = String(latest.getPlainBody() || '')
+      .slice(0, 650)
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 220);
+
     const msgId = latest.getId();
     const threadId = thread.getId();
-    const labels = thread.getLabels().map(function (lb) { return lb.getName(); });
-    let isImp = false;
-    try {
-      isImp = thread.isImportant();
-    } catch (e) {}
-    let hasAtt = false;
-    try {
-      hasAtt = latest.getAttachments({ includeInlineImages: false }).length > 0;
-    } catch (e) {}
+
+    // 直接從批次載入的 msgs 判斷未讀／星號，零額外 RPC
+    let isUnread = false;
+    let isStarred = false;
+    for (var mIdx = 0; mIdx < msgs.length; mIdx++) {
+      if (msgs[mIdx].isUnread()) isUnread = true;
+      if (msgs[mIdx].isStarred()) isStarred = true;
+    }
+
+    const isImp = folder === 'important' ? true : Boolean(importantIdMap[threadId]);
+    const labels = activeLabelName ? [activeLabelName] : [];
 
     messagesOut.push({
       id: msgId,
@@ -1315,22 +1386,25 @@ function getGmailList_(limit, folder, q) {
       subject: subject,
       snippet: snippet,
       date: latest.getDate().toISOString(),
-      unread: thread.isUnread(),
-      starred: thread.hasStarredMessages(),
+      unread: isUnread,
+      starred: isStarred,
       important: isImp,
       messageCount: msgs.length,
       labels: labels,
-      hasAttachments: hasAtt,
+      hasAttachments: false,
       webUrl: 'https://mail.google.com/mail/u/0/#inbox/' + threadId
     });
-  });
+  }
 
-  return {
+  const result = {
     email: userEmail,
     unreadCount: unreadCount,
-    userLabels: userLabels,
     messages: messagesOut
   };
+  if (userLabels !== null) {
+    result.userLabels = userLabels;
+  }
+  return result;
 }
 
 function getGmailDetail_(messageId) {
@@ -1381,6 +1455,9 @@ function getOrCreateGmailLabel_(labelName) {
   let lb = GmailApp.getUserLabelByName(labelName);
   if (!lb) {
     lb = GmailApp.createLabel(labelName);
+    try {
+      CacheService.getUserCache().remove('smartcal_gmail_labels_v1');
+    } catch (e) {}
   }
   return lb;
 }

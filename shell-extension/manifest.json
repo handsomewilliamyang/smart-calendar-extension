@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Smart Calendar 智慧月曆（自動更新版）",
   "short_name": "SmartCal",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "description": "免手動覆蓋！整合 Google 行事曆與 Gmail 收件匣智慧整理，透過 GitHub Pages 自動更新的 Smart Calendar。",
   "permissions": [
     "sidePanel",
