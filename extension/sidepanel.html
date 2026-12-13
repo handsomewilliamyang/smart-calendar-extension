@@ -152,7 +152,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.3.3</strong>，更新部署後可享有極速批次同步與超過 14 天刪信</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.4.0</strong>，更新部署後可啟用背景即時紅點、附件下載、討論串與信用卡對帳單整理</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -312,6 +312,20 @@
         <button type="button" id="openMailSettingsBannerBtn" class="demo-link-btn">設定 Gmail →</button>
       </div>
 
+      <!-- 多選批次操作列（勾選至少 1 封信時顯示） -->
+      <div id="mailBatchBar" class="mail-batch-bar hidden" role="region" aria-label="批次郵件操作">
+        <div class="mail-batch-left">
+          <span id="mailBatchCount">已選 0 封</span>
+          <button type="button" id="mailBatchSelectAllBtn" class="mail-batch-btn">全選</button>
+        </div>
+        <div class="mail-batch-actions">
+          <button type="button" id="mailBatchReadBtn" class="mail-batch-btn">✓ 已讀</button>
+          <button type="button" id="mailBatchArchiveBtn" class="mail-batch-btn">📦 封存</button>
+          <button type="button" id="mailBatchTrashBtn" class="mail-batch-btn danger">🗑️ 刪除</button>
+          <button type="button" id="mailBatchCancelBtn" class="mail-batch-btn" aria-label="取消選取">✕</button>
+        </div>
+      </div>
+
       <!-- 視圖 1：Checker Plus 風格單欄大卡片列表（100% 滿寬） -->
       <div id="mailListView" class="mail-list-view" aria-label="信件列表">
         <div id="mailListContainer" class="mail-cards-scroll"></div>
@@ -338,7 +352,7 @@
               <option value="">🏷️ 標籤…</option>
             </select>
             <button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆此信">↩ 回覆</button>
-            <button type="button" id="mailActToEventBtn" class="mail-mini-btn" title="轉成 Google 日曆行程">📅 轉行程</button>
+            <button type="button" id="mailActToEventBtn" class="mail-mini-btn" title="自動擷取日期時間與連結轉成 Google 日曆行程">📅 轉行程</button>
             <button type="button" id="mailActToTaskBtn" class="mail-mini-btn" title="轉成 Google Tasks 待辦">✅ 轉待辦</button>
             <a id="mailActOpenWebBtn" class="mail-mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="在 Gmail 網頁版開啟">↗</a>
           </div>
@@ -367,12 +381,16 @@
               <div id="mailDetailAttachments" class="mail-attachments hidden"></div>
             </div>
 
-            <!-- 內文格式切換 -->
+            <!-- 同討論串先前來回紀錄（多封對話時顯示，點擊可展開閱讀） -->
+            <div id="mailThreadHistory" class="mail-thread-history hidden"></div>
+
+            <!-- 內文格式與深色護眼切換 -->
             <div class="mail-body-mode-bar">
               <span id="mailBodyLoadingHint" class="mail-body-hint"></span>
               <div class="mail-body-mode-toggle">
                 <button type="button" id="mailModeHtmlBtn" class="mail-mode-btn active">完整 HTML</button>
                 <button type="button" id="mailModeTextBtn" class="mail-mode-btn">純文字</button>
+                <button type="button" id="mailModeDarkBtn" class="mail-mode-btn" title="切換 HTML 信件深色護眼模式">🌙 深色</button>
               </div>
             </div>
 
@@ -398,7 +416,7 @@
       </div>
     </section>
 
-    <!-- 智慧整理 Gmail 收件匣預覽彈窗（先掃描數量，勾選後才執行刪除或封存） -->
+    <!-- 智慧整理 Gmail 收件匣預覽彈窗（先掃描數量，勾選後才執行刪除、歸檔或封存） -->
     <div id="mailCleanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailCleanTitle">
       <div class="modal-card">
         <div class="modal-header">
@@ -412,10 +430,32 @@
 
           <div class="mail-clean-checklist">
             <label class="mail-clean-row danger-row">
+              <input id="cleanOptCcOld" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>💳 超過 1 個月的信用卡對帳單（未加星號 → 自動刪除／移至垃圾桶）</span>
+                  <span id="cleanCountCcOld" class="mail-clean-badge danger">--</span>
+                </div>
+                <div id="cleanSamplesCcOld" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
+            <label class="mail-clean-row accent-row">
+              <input id="cleanOptCcRecent" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>🗂️ 1 個月內的信用卡對帳單（標記並存入「信用卡資訊」分類）</span>
+                  <span id="cleanCountCcRecent" class="mail-clean-badge">--</span>
+                </div>
+                <div id="cleanSamplesCcRecent" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
+            <label class="mail-clean-row danger-row">
               <input id="cleanOptTrash14d" type="checkbox" checked />
               <div class="mail-clean-info">
                 <div class="mail-clean-head">
-                  <span>🗑️ 超過 14 天的收件匣信件（未加星號 → 直接刪除／移至垃圾桶）</span>
+                  <span>🗑️ 超過 14 天的其他收件匣信件（未加星號 → 直接刪除，已排除 1 個月內信用卡帳單）</span>
                   <span id="cleanCountTrash14d" class="mail-clean-badge danger">--</span>
                 </div>
                 <div id="cleanSamplesTrash14d" class="mail-clean-samples"></div>
@@ -470,14 +510,14 @@
               <input id="cleanOptBills" type="checkbox" checked />
               <div class="mail-clean-info">
                 <div class="mail-clean-head">
-                  <span>💳 順便掃描新帳單並寫入 Google 日曆</span>
+                  <span>📅 順便掃描新帳單並寫入 Google 日曆</span>
                   <span class="mail-clean-badge">自動防重複</span>
                 </div>
               </div>
             </label>
           </div>
 
-          <p class="helper-text">🛡️ <strong>已加星號（★）</strong>的重要信件一律保留不受影響。「直接刪除」會移至 Gmail 垃圾桶（30 天內可復原）；其餘分類項目則採「標為已讀並封存」。</p>
+          <p class="helper-text">🛡️ <strong>已加星號（★）</strong>的重要信件一律保留。1 個月內信用卡對帳單會先安全歸檔至「信用卡資訊」，不受 14 天刪信影響；超過 1 個月自動移至垃圾桶（30 天內可復原）。</p>
 
           <div class="modal-footer">
             <button type="button" id="cancelCleanBtn" class="secondary-btn">取消</button>
@@ -740,7 +780,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.3.4</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.4.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1017,11 +1057,11 @@
             </div>
             <p id="mailGmailStatusText" class="helper-text"></p>
             <details class="mail-setup-tip">
-              <summary>如何升級 Google Apps Script 至 v2.3.3（1 分鐘）</summary>
+              <summary>如何升級 Google Apps Script 至 v2.4.0（1 分鐘）</summary>
               <ol>
                 <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
                 <li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
-                <li>若想每天早上自動刪除超過 14 天未加星號收件匣信件並整理雜信，可在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
+                <li>若想每天早上自動執行「信用卡對帳單 1 個月歸檔／逾期刪除＋超過 14 天舊信刪除＋帳單入曆」，在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
               </ol>
             </details>
 
@@ -1030,10 +1070,10 @@
             <div class="settings-toggle-stack">
               <label class="inline-check">
                 <input id="mailNotifToggle" type="checkbox" checked />
-                <span>收到 Gmail 新重要未讀信件時跳出桌面通知（點擊直接開啟原信）</span>
+                <span>收到 Gmail 新重要未讀信件時跳出桌面通知（背景每 3 分鐘自動偵測，點擊直接開啟原信）</span>
               </label>
             </div>
-            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「🧹 整理」</strong> 可先掃描預覽「超過 14 天未加星號信件（直接刪除／移至垃圾桶）」與過期促銷／社交／驗證碼數量，確認後一鍵執行並同步新帳單到日曆。</p>
+            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「🧹 整理」</strong> 可先掃描預覽「信用卡對帳單（1 個月內歸檔至『信用卡資訊』／超過 1 個月自動刪除）」與「超過 14 天其他舊信（直接刪除）」再確認執行。</p>
           </div>
 
           <div class="modal-footer">

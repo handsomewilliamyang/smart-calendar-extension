@@ -13,7 +13,8 @@
 
   const DEFAULT_MAIL_SETTINGS = {
     gmailEnabled: true,
-    desktopMailNotif: true
+    desktopMailNotif: true,
+    darkReader: false
   };
 
   // Checker Plus / Material 圓形頭像柔和色盤
@@ -30,7 +31,10 @@
     view: 'calendar', // 'calendar' | 'mail'
     settings: { ...DEFAULT_MAIL_SETTINGS },
     messages: [],
-    folderCache: new Map(), // folderKey -> { messages, ts }
+    folderCache: new Map(), // folderKey -> { messages, hasMore, ts }
+    selectedIds: new Set(), // 多選批次操作中的 message ID
+    hasMore: false,
+    isLoadingMore: false,
     unreadCount: 0,
     accountEmail: '',
     gmailUserLabels: [], // [{ name, unreadCount }]
@@ -75,6 +79,15 @@
     statusBannerText: document.getElementById('mailStatusBannerText'),
     openSettingsBannerBtn: document.getElementById('openMailSettingsBannerBtn'),
 
+    // Multi-Select Batch Bar
+    batchBar: document.getElementById('mailBatchBar'),
+    batchCount: document.getElementById('mailBatchCount'),
+    batchSelectAllBtn: document.getElementById('mailBatchSelectAllBtn'),
+    batchReadBtn: document.getElementById('mailBatchReadBtn'),
+    batchArchiveBtn: document.getElementById('mailBatchArchiveBtn'),
+    batchTrashBtn: document.getElementById('mailBatchTrashBtn'),
+    batchCancelBtn: document.getElementById('mailBatchCancelBtn'),
+
     folderBar: document.querySelector('.mail-folder-bar'),
     listView: document.getElementById('mailListView'),
     listContainer: document.getElementById('mailListContainer'),
@@ -99,10 +112,12 @@
     detailTo: document.getElementById('mailDetailTo'),
     detailDate: document.getElementById('mailDetailDate'),
     detailAttachments: document.getElementById('mailDetailAttachments'),
+    threadHistory: document.getElementById('mailThreadHistory'),
 
     bodyLoadingHint: document.getElementById('mailBodyLoadingHint'),
     modeHtmlBtn: document.getElementById('mailModeHtmlBtn'),
     modeTextBtn: document.getElementById('mailModeTextBtn'),
+    modeDarkBtn: document.getElementById('mailModeDarkBtn'),
     htmlFrame: document.getElementById('mailHtmlFrame'),
     plainBody: document.getElementById('mailPlainBody'),
 
@@ -118,17 +133,23 @@
     cancelCleanBtn: document.getElementById('cancelCleanBtn'),
     runCleanConfirmBtn: document.getElementById('runCleanConfirmBtn'),
     cleanScanHint: document.getElementById('mailCleanScanHint'),
+    cleanOptCcOld: document.getElementById('cleanOptCcOld'),
+    cleanOptCcRecent: document.getElementById('cleanOptCcRecent'),
     cleanOptTrash14d: document.getElementById('cleanOptTrash14d'),
     cleanOptPromotions: document.getElementById('cleanOptPromotions'),
     cleanOptSocial: document.getElementById('cleanOptSocial'),
     cleanOptOtp: document.getElementById('cleanOptOtp'),
     cleanOptReadUpdates: document.getElementById('cleanOptReadUpdates'),
     cleanOptBills: document.getElementById('cleanOptBills'),
+    cleanCountCcOld: document.getElementById('cleanCountCcOld'),
+    cleanCountCcRecent: document.getElementById('cleanCountCcRecent'),
     cleanCountTrash14d: document.getElementById('cleanCountTrash14d'),
     cleanCountPromotions: document.getElementById('cleanCountPromotions'),
     cleanCountSocial: document.getElementById('cleanCountSocial'),
     cleanCountOtp: document.getElementById('cleanCountOtp'),
     cleanCountReadUpdates: document.getElementById('cleanCountReadUpdates'),
+    cleanSamplesCcOld: document.getElementById('cleanSamplesCcOld'),
+    cleanSamplesCcRecent: document.getElementById('cleanSamplesCcRecent'),
     cleanSamplesTrash14d: document.getElementById('cleanSamplesTrash14d'),
     cleanSamplesPromotions: document.getElementById('cleanSamplesPromotions'),
     cleanSamplesSocial: document.getElementById('cleanSamplesSocial'),
@@ -157,9 +178,9 @@
     return window.SmartCalBridge || null;
   }
 
-  function toast(msg, isError = false) {
+  function toast(msg, opts = false) {
     const b = bridge();
-    if (b && b.showToast) b.showToast(msg, isError);
+    if (b && b.showToast) b.showToast(msg, opts);
   }
 
   async function mailStorageGet(key) {
@@ -223,8 +244,8 @@
 
   function formatGmailError(err) {
     const raw = (err && err.message) ? String(err.message) : String(err || '');
-    if (/未知的 GET action|未知的 POST action|getMailList|previewSmartClean|runSmartClean/i.test(raw)) {
-      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.3.3 並點「管理部署作業 → 建立新版本 → 部署」';
+    if (/未知的 GET action|未知的 POST action|getMailList|getMailBadge|getAttachment|mailBatchAction|previewSmartClean|runSmartClean/i.test(raw)) {
+      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.4.0 並點「管理部署作業 → 建立新版本 → 部署」';
     }
     return raw;
   }
@@ -362,24 +383,32 @@
     });
   }
 
-  async function syncGmail({ silent = false, q = null, force = false } = {}) {
-    const reqSeq = ++mailSyncSeq;
-    mailState.isSyncing = true;
-    mailState.syncError = '';
+  async function syncGmail({ silent = false, q = null, force = false, append = false } = {}) {
+    if (append && mailState.isLoadingMore) return;
+    const reqSeq = append ? mailSyncSeq : ++mailSyncSeq;
+    if (append) {
+      mailState.isLoadingMore = true;
+    } else {
+      mailState.isSyncing = true;
+      mailState.syncError = '';
+    }
     const query = q !== null ? q : mailState.searchQuery.trim();
     const folder = mailState.activeFolder || 'inbox';
 
-    if (mEl.syncBtn) mEl.syncBtn.classList.add('spinning');
-    if (mEl.mailSyncMeta) mEl.mailSyncMeta.textContent = '同步中…';
+    if (!append) {
+      if (mEl.syncBtn) mEl.syncBtn.classList.add('spinning');
+      if (mEl.mailSyncMeta) mEl.mailSyncMeta.textContent = '同步中…';
+    }
 
     try {
       if (!isGmailReady()) {
         mailState.isDemoMail = true;
         mailState.accountEmail = 'demo@gmail.com';
-        mailState.gmailUserLabels = [{ name: '帳單通知', unreadCount: 1 }];
+        mailState.gmailUserLabels = [{ name: '信用卡資訊', unreadCount: 1 }, { name: '帳單通知', unreadCount: 1 }];
         if (mailState.messages.length === 0) {
           mailState.messages = createDemoMessages();
         }
+        mailState.hasMore = false;
         mailState.unreadCount = mailState.messages.filter((m) => m.unread).length;
         mailState.lastSyncAt = Date.now();
         renderHeaderAndAccountBar();
@@ -391,10 +420,12 @@
       }
 
       mailState.isDemoMail = false;
-      const needLabels = Boolean(force || mailState.gmailUserLabels.length === 0);
+      const offset = append ? mailState.messages.length : 0;
+      const needLabels = Boolean(!append && (force || mailState.gmailUserLabels.length === 0));
       const reqParams = {
         action: 'getMailList',
         limit: 20,
+        offset,
         folder,
         q: query,
         includeLabels: needLabels ? '1' : '0'
@@ -406,11 +437,8 @@
         ...m,
         labels: Array.isArray(m.labels) ? m.labels : []
       }));
+      const hasMore = Boolean(data.hasMore);
 
-      // 即使使用者在等待時已切到其他分類，仍先存入該分類快取，讓切回去時秒開
-      if (!query) {
-        mailState.folderCache.set(folder, { messages: parsedList, ts: Date.now() });
-      }
       if (data.email) mailState.accountEmail = data.email;
       if (Array.isArray(data.userLabels)) {
         mailState.gmailUserLabels = data.userLabels;
@@ -419,10 +447,38 @@
         mailState.unreadCount = Number(data.unreadCount || 0);
       }
 
-      if (reqSeq !== mailSyncSeq) return;
+      if (reqSeq !== mailSyncSeq) {
+        if (!append && !query) {
+          mailState.folderCache.set(folder, { messages: parsedList, hasMore, ts: Date.now() });
+        }
+        return;
+      }
 
-      mailState.messages = parsedList;
+      if (append) {
+        const seen = new Set(mailState.messages.map((m) => m.id));
+        const merged = mailState.messages.slice();
+        parsedList.forEach((m) => {
+          if (!seen.has(m.id)) {
+            seen.add(m.id);
+            merged.push(m);
+          }
+        });
+        mailState.messages = merged;
+      } else {
+        mailState.messages = parsedList;
+        mailState.selectedIds.clear();
+        renderBatchBar();
+      }
+      mailState.hasMore = hasMore;
       mailState.lastSyncAt = Date.now();
+
+      if (!query) {
+        mailState.folderCache.set(folder, {
+          messages: mailState.messages.slice(),
+          hasMore: mailState.hasMore,
+          ts: Date.now()
+        });
+      }
 
       renderHeaderAndAccountBar();
       if (Array.isArray(data.userLabels)) renderUserLabelsBar();
@@ -431,18 +487,25 @@
       await saveMailCache();
 
       if (!silent) {
-        toast(`已同步 ${mailState.messages.length} 封 Gmail 信件`);
+        toast(append ? `已載入更多，共 ${mailState.messages.length} 封信件` : `已同步 ${mailState.messages.length} 封 Gmail 信件`);
       }
     } catch (err) {
       if (reqSeq !== mailSyncSeq) return;
-      mailState.syncError = formatGmailError(err);
-      renderHeaderAndAccountBar();
-      renderStatusBanner();
-      renderMailList();
-      await saveMailCache();
-      if (!silent) toast(`Gmail 同步失敗：${mailState.syncError}`, true);
+      if (append) {
+        toast(`載入更多失敗：${formatGmailError(err)}`, true);
+      } else {
+        mailState.syncError = formatGmailError(err);
+        renderHeaderAndAccountBar();
+        renderStatusBanner();
+        renderMailList();
+        await saveMailCache();
+        if (!silent) toast(`Gmail 同步失敗：${mailState.syncError}`, true);
+      }
     } finally {
-      if (reqSeq === mailSyncSeq) {
+      if (append) {
+        mailState.isLoadingMore = false;
+        renderMailList();
+      } else if (reqSeq === mailSyncSeq) {
         mailState.isSyncing = false;
         if (mEl.syncBtn) mEl.syncBtn.classList.remove('spinning');
         renderHeaderAndAccountBar();
@@ -451,7 +514,7 @@
   }
 
   /* ========================================================================
-     4. 智慧整理彈窗（免 API Key，先掃描預覽數量，再依勾選刪除或封存）
+     4. 智慧整理彈窗（免 API Key，先掃描預覽數量，再依勾選刪除、歸檔或封存）
      ====================================================================== */
 
   function renderCleanCount(badgeEl, samplesEl, info) {
@@ -475,10 +538,12 @@
   async function openSmartCleanModal() {
     if (!mEl.cleanModal) return;
     mEl.cleanModal.classList.remove('hidden');
-    mEl.cleanScanHint.textContent = '正在依 Gmail 原生條件掃描收件匣（僅預覽，不會改動任何信件）…';
+    mEl.cleanScanHint.textContent = '正在依 Gmail 原生條件掃描收件匣與信用卡對帳單（僅預覽，不會改動任何信件）…';
     mEl.cleanScanHint.className = 'helper-text';
     mEl.runCleanConfirmBtn.disabled = true;
 
+    renderCleanCount(mEl.cleanCountCcOld, mEl.cleanSamplesCcOld, null);
+    renderCleanCount(mEl.cleanCountCcRecent, mEl.cleanSamplesCcRecent, null);
     renderCleanCount(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, null);
     renderCleanCount(mEl.cleanCountPromotions, mEl.cleanSamplesPromotions, null);
     renderCleanCount(mEl.cleanCountSocial, mEl.cleanSamplesSocial, null);
@@ -487,12 +552,16 @@
 
     if (mailState.isDemoMail) {
       const demoPreview = {
+        creditCardOld: { count: 4, samples: ['玉山銀行 10 月信用卡電子帳單', '國泰世華信用卡對帳單'] },
+        creditCardRecent: { count: 2, samples: ['永豐銀行本期信用卡電子帳單', '台新銀行信用卡消費明細'] },
         olderThan14d: { count: 18, samples: ['上月電子報週報', '會員積分到期提醒', '舊版系統更新通知'] },
         promotions: { count: 14, samples: ['雙12 年終特賣 5 折券', '蝦皮週年慶免運通知'] },
         social: { count: 6, samples: ['YouTube 新影片通知', 'LinkedIn 週報'] },
         otp: { count: 5, samples: ['Google 登入驗證碼', '網銀一次性動態密碼'] },
         readUpdates: { count: 9, samples: ['電子發票開立通知', '包裹已送達門市'] }
       };
+      renderCleanCount(mEl.cleanCountCcOld, mEl.cleanSamplesCcOld, demoPreview.creditCardOld);
+      renderCleanCount(mEl.cleanCountCcRecent, mEl.cleanSamplesCcRecent, demoPreview.creditCardRecent);
       renderCleanCount(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, demoPreview.olderThan14d);
       renderCleanCount(mEl.cleanCountPromotions, mEl.cleanSamplesPromotions, demoPreview.promotions);
       renderCleanCount(mEl.cleanCountSocial, mEl.cleanSamplesSocial, demoPreview.social);
@@ -506,27 +575,41 @@
     try {
       const res = await bridge().gasGet({ action: 'previewSmartClean' });
       const p = res.preview || {};
-      if (p.olderThan14d) {
-        renderCleanCount(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, p.olderThan14d);
-      } else {
-        renderCleanCount(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, null);
-        if (mEl.cleanCountTrash14d) mEl.cleanCountTrash14d.textContent = '需升級 GAS';
-        if (mEl.cleanSamplesTrash14d) mEl.cleanSamplesTrash14d.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.3.3 並「建立新版本」部署';
-      }
+
+      const renderOrUpgradeHint = (badgeEl, samplesEl, info) => {
+        if (info) {
+          renderCleanCount(badgeEl, samplesEl, info);
+        } else {
+          renderCleanCount(badgeEl, samplesEl, null);
+          if (badgeEl) badgeEl.textContent = '需升級 GAS';
+          if (samplesEl) samplesEl.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.4.0 並「建立新版本」部署';
+        }
+      };
+
+      renderOrUpgradeHint(mEl.cleanCountCcOld, mEl.cleanSamplesCcOld, p.creditCardOld);
+      renderOrUpgradeHint(mEl.cleanCountCcRecent, mEl.cleanSamplesCcRecent, p.creditCardRecent);
+      renderOrUpgradeHint(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, p.olderThan14d);
       renderCleanCount(mEl.cleanCountPromotions, mEl.cleanSamplesPromotions, p.promotions);
       renderCleanCount(mEl.cleanCountSocial, mEl.cleanSamplesSocial, p.social);
       renderCleanCount(mEl.cleanCountOtp, mEl.cleanSamplesOtp, p.otp);
       renderCleanCount(mEl.cleanCountReadUpdates, mEl.cleanSamplesReadUpdates, p.readUpdates);
 
-      const trashCount = Number(p.olderThan14d?.count || 0);
+      const ccOldCount = Number(p.creditCardOld?.count || 0);
+      const ccRecentCount = Number(p.creditCardRecent?.count || 0);
+      const trash14dCount = Number(p.olderThan14d?.count || 0);
       const archiveTotal = (p.promotions?.count || 0) + (p.social?.count || 0) + (p.otp?.count || 0) + (p.readUpdates?.count || 0);
-      if (trashCount > 0) {
-        const trashLabel = p.olderThan14d.capped ? '100+' : String(trashCount);
-        mEl.cleanScanHint.textContent = `🔍 掃描完成！收件匣有 ${trashLabel} 封超過 14 天的未加星號信件可直接刪除，請勾選要處理的項目：`;
+
+      const summaryParts = [];
+      if (ccOldCount > 0) summaryParts.push(`${ccOldCount} 封逾月信用卡帳單可刪`);
+      if (ccRecentCount > 0) summaryParts.push(`${ccRecentCount} 封本月信用卡帳單可歸檔`);
+      if (trash14dCount > 0) summaryParts.push(`${p.olderThan14d.capped ? '100+' : trash14dCount} 封逾 14 天舊信可刪`);
+
+      if (summaryParts.length > 0) {
+        mEl.cleanScanHint.textContent = `🔍 掃描完成！找到 ${summaryParts.join('、')}，請確認勾選項目：`;
       } else if (archiveTotal > 0) {
         mEl.cleanScanHint.textContent = `🔍 掃描完成！共找到約 ${archiveTotal} 封可整理的分類雜信，請勾選要處理的項目：`;
       } else {
-        mEl.cleanScanHint.textContent = '✨ 太棒了！你的收件匣已經非常乾淨，沒有需要刪除或整理的舊信。';
+        mEl.cleanScanHint.textContent = '✨ 太棒了！你的收件匣與信用卡資訊非常乾淨，沒有需要處理的舊信。';
       }
       mEl.cleanScanHint.className = 'helper-text ok';
       mEl.runCleanConfirmBtn.disabled = false;
@@ -539,6 +622,8 @@
 
   async function executeSmartClean() {
     const options = {
+      trashCreditCardOld: Boolean(mEl.cleanOptCcOld && mEl.cleanOptCcOld.checked),
+      organizeCreditCardRecent: Boolean(mEl.cleanOptCcRecent && mEl.cleanOptCcRecent.checked),
       trashOlderThan14d: Boolean(mEl.cleanOptTrash14d && mEl.cleanOptTrash14d.checked),
       cleanPromotions: Boolean(mEl.cleanOptPromotions && mEl.cleanOptPromotions.checked),
       cleanSocial: Boolean(mEl.cleanOptSocial && mEl.cleanOptSocial.checked),
@@ -549,7 +634,7 @@
 
     if (mailState.isDemoMail) {
       mEl.cleanModal.classList.add('hidden');
-      toast('🧹 示範模式：已模擬刪除 18 封超過 14 天舊信並整理雜信！');
+      toast('🧹 示範模式：已刪除 4 封舊信用卡帳單、歸檔 2 封至「信用卡資訊」、刪除 18 封逾 14 天舊信！');
       return;
     }
 
@@ -558,17 +643,21 @@
     try {
       const res = await bridge().gasPost({ action: 'runSmartClean', options });
       mEl.cleanModal.classList.add('hidden');
-      const trashed = Number(res.trashedOlderThan14d || 0);
+      const ccOld = Number(res.trashedCreditCardOld || 0);
+      const ccRecent = Number(res.organizedCreditCardRecent || 0);
+      const trashed14d = Number(res.trashedOlderThan14d || 0);
       const archived = Number(res.totalArchived || 0);
       const bills = Number(res.billsAdded || 0);
       const parts = [];
-      if (trashed > 0) parts.push(`已刪除 ${trashed} 封超過 14 天舊信（移至垃圾桶）`);
+      if (ccOld > 0) parts.push(`刪除 ${ccOld} 封逾月信用卡帳單`);
+      if (ccRecent > 0) parts.push(`歸檔 ${ccRecent} 封信用卡帳單至「信用卡資訊」`);
+      if (trashed14d > 0) parts.push(`刪除 ${trashed14d} 封逾 14 天舊信`);
       if (archived > 0) parts.push(`封存 ${archived} 封雜信`);
       if (bills > 0) parts.push(`新增 ${bills} 筆帳單到日曆`);
       if (parts.length === 0) {
         toast('✨ 沒有符合條件需要處理的信件，收件匣很乾淨！');
       } else {
-        toast(`🧹 整理完成！${parts.join('、')}`);
+        toast(`🧹 整理完成！${parts.join('、')}`, { duration: 4800 });
       }
       mailState.folderCache.clear();
       await syncGmail({ silent: true, force: true });
@@ -609,21 +698,151 @@
     const clean = String(rawHtml || '')
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    const darkCss = mailState.settings.darkReader
+      ? `
+        html { background: #ffffff; filter: invert(0.91) hue-rotate(180deg); }
+        img, picture, video, svg, [style*="background-image"] { filter: invert(1) hue-rotate(180deg); }
+      `
+      : '';
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>
-      body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 14px; line-height: 1.65; color: #1c1917; margin: 16px; word-break: break-word; }
+      body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 14px; line-height: 1.65; color: #1c1917; background: #ffffff; margin: 16px; word-break: break-word; }
       img { max-width: 100%; height: auto; }
       table { max-width: 100% !important; }
       a { color: #1a73e8; }
+      ${darkCss}
     </style></head><body>${clean}</body></html>`;
   }
 
   function closeReaderToList() {
     mailState.selectedId = null;
     if (mEl.htmlFrame) mEl.htmlFrame.srcdoc = '';
+    if (mEl.threadHistory) {
+      mEl.threadHistory.classList.add('hidden');
+      mEl.threadHistory.innerHTML = '';
+    }
     if (mEl.readerView) mEl.readerView.classList.add('hidden');
     if (mEl.listView) mEl.listView.classList.remove('hidden');
     if (mEl.folderBar) mEl.folderBar.classList.remove('hidden');
     if (mEl.replyBox) mEl.replyBox.classList.add('hidden');
+    renderBatchBar();
+  }
+
+  async function downloadAttachment(messageId, att, btnEl) {
+    if (mailState.isDemoMail) {
+      toast(`📎 示範模式：模擬下載附件「${att.name}」`);
+      return;
+    }
+    const origText = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = `⏳ 下載中… ${att.name}`;
+    }
+    try {
+      const res = await bridge().gasGet({
+        action: 'getAttachment',
+        messageId,
+        index: Number(att.index || 0)
+      });
+      const file = res.attachment;
+      if (!file || !file.base64) throw new Error('伺服器未回傳附件資料');
+      const bin = atob(file.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: file.contentType || 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name || att.name || 'attachment';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+      toast(`✅ 已下載附件「${a.download}」`);
+    } catch (err) {
+      toast(`附件下載失敗：${formatGmailError(err)}`, true);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = origText;
+      }
+    }
+  }
+
+  function createAttachmentButton(messageId, att, idx) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mail-att-chip';
+    const kb = att.size ? ` (${Math.max(1, Math.round(att.size / 1024))} KB)` : '';
+    btn.textContent = `⬇️ ${att.name}${kb}`;
+    btn.title = `點擊下載附件：${att.name}`;
+    btn.addEventListener('click', () => {
+      downloadAttachment(messageId, { ...att, index: att.index !== undefined ? att.index : idx }, btn);
+    });
+    return btn;
+  }
+
+  function renderThreadHistory(detail) {
+    if (!mEl.threadHistory) return;
+    const all = (detail && Array.isArray(detail.threadMessages)) ? detail.threadMessages : [];
+    const earlier = all.filter((m) => !m.isCurrent && m.id !== detail.id);
+    if (earlier.length === 0) {
+      mEl.threadHistory.classList.add('hidden');
+      mEl.threadHistory.innerHTML = '';
+      return;
+    }
+
+    mEl.threadHistory.classList.remove('hidden');
+    const details = document.createElement('details');
+    details.className = 'mail-thread-history-details';
+
+    const summary = document.createElement('summary');
+    summary.className = 'mail-thread-history-summary';
+    summary.textContent = `💬 先前共 ${earlier.length} 封往來紀錄（點擊展開閱讀）`;
+    details.appendChild(summary);
+
+    const list = document.createElement('div');
+    list.className = 'mail-thread-history-list';
+
+    earlier.forEach((em) => {
+      const item = document.createElement('div');
+      item.className = 'mail-thread-msg-card';
+
+      const head = document.createElement('div');
+      head.className = 'mail-thread-msg-head';
+
+      const sender = document.createElement('span');
+      sender.className = 'mail-thread-msg-sender';
+      sender.textContent = em.fromName || em.fromEmail || '(未知寄件者)';
+
+      const dt = document.createElement('span');
+      dt.className = 'mail-thread-msg-date';
+      dt.textContent = formatFullMailDate(em.date);
+
+      head.appendChild(sender);
+      head.appendChild(dt);
+      item.appendChild(head);
+
+      const bodyPre = document.createElement('pre');
+      bodyPre.className = 'mail-thread-msg-body';
+      bodyPre.textContent = (em.plainBody || stripHtmlToText(em.htmlBody) || '(無內文)').trim();
+      item.appendChild(bodyPre);
+
+      if (Array.isArray(em.attachments) && em.attachments.length > 0) {
+        const attsWrap = document.createElement('div');
+        attsWrap.className = 'mail-thread-msg-atts';
+        em.attachments.forEach((a, idx) => {
+          attsWrap.appendChild(createAttachmentButton(em.id, a, idx));
+        });
+        item.appendChild(attsWrap);
+      }
+
+      list.appendChild(item);
+    });
+
+    details.appendChild(list);
+    mEl.threadHistory.replaceChildren(details);
   }
 
   async function openFullEmail(msg) {
@@ -631,17 +850,19 @@
 
     if (mEl.listView) mEl.listView.classList.add('hidden');
     if (mEl.folderBar) mEl.folderBar.classList.add('hidden');
+    if (mEl.batchBar) mEl.batchBar.classList.add('hidden');
     if (mEl.searchBar) mEl.searchBar.classList.add('hidden');
     if (mEl.readerView) mEl.readerView.classList.remove('hidden');
     if (mEl.replyBox) mEl.replyBox.classList.add('hidden');
 
     renderReaderHeader(msg, null);
+    renderThreadHistory(null);
     populateLabelDropdown(msg);
 
     let detail = mailState.detailCache.get(msg.id);
     if (!detail) {
       if (mailState.isDemoMail) {
-        detail = { ...msg, replyTo: msg.fromEmail, htmlBody: '', plainBody: msg.plainBody || msg.snippet };
+        detail = { ...msg, replyTo: msg.fromEmail, htmlBody: '', plainBody: msg.plainBody || msg.snippet, threadMessages: [] };
         updateDetailCache(msg.id, detail);
       } else {
         if (mEl.bodyLoadingHint) mEl.bodyLoadingHint.textContent = '載入完整信件中…';
@@ -649,7 +870,10 @@
         try {
           const res = await bridge().gasGet({ action: 'getMailDetail', messageId: msg.id });
           detail = res.message;
-          if (detail) updateDetailCache(msg.id, detail);
+          if (detail) {
+            if (Array.isArray(detail.labels)) msg.labels = detail.labels;
+            updateDetailCache(msg.id, detail);
+          }
         } catch (err) {
           if (mEl.bodyLoadingHint) mEl.bodyLoadingHint.textContent = `載入內文失敗：${err.message}`;
           return;
@@ -660,6 +884,8 @@
     if (mailState.selectedId !== msg.id) return;
     if (mEl.bodyLoadingHint) mEl.bodyLoadingHint.textContent = '';
     renderReaderHeader(msg, detail);
+    renderThreadHistory(detail);
+    populateLabelDropdown(msg);
     renderBodyContent(detail);
 
     if (msg.unread) {
@@ -716,12 +942,8 @@
       if (atts.length > 0) {
         mEl.detailAttachments.classList.remove('hidden');
         const frag = document.createDocumentFragment();
-        atts.forEach((a) => {
-          const chip = document.createElement('span');
-          chip.className = 'mail-att-chip';
-          const kb = a.size ? ` (${Math.max(1, Math.round(a.size / 1024))} KB)` : '';
-          chip.textContent = `📎 ${a.name}${kb}`;
-          frag.appendChild(chip);
+        atts.forEach((a, idx) => {
+          frag.appendChild(createAttachmentButton(src.id || msg.id, a, idx));
         });
         mEl.detailAttachments.replaceChildren(frag);
       } else {
@@ -736,6 +958,7 @@
     const useHtml = mailState.bodyMode === 'html' && hasHtml;
     if (mEl.modeHtmlBtn) mEl.modeHtmlBtn.classList.toggle('active', useHtml);
     if (mEl.modeTextBtn) mEl.modeTextBtn.classList.toggle('active', !useHtml);
+    if (mEl.modeDarkBtn) mEl.modeDarkBtn.classList.toggle('active', Boolean(mailState.settings.darkReader));
 
     if (useHtml) {
       mEl.htmlFrame.classList.remove('hidden');
@@ -749,13 +972,233 @@
     }
   }
 
+  /**
+   * 從信件主旨與內文智慧擷取日期、時間與會議連結／地點，自動填入「新增行程」表單
+   */
+  function extractEventPrefillFromEmail(msg, detail) {
+    const bodyText = String((detail && (detail.plainBody || stripHtmlToText(detail.htmlBody))) || msg.snippet || '').slice(0, 4000);
+    const fullText = `${msg.subject || ''}\n${bodyText}`;
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const toKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+    let date = '';
+    // 1. YYYY/MM/DD or YYYY-MM-DD or YYYY年M月D日
+    const fullDateMatch = fullText.match(/(20\d{2})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*日?/);
+    if (fullDateMatch) {
+      const y = Number(fullDateMatch[1]);
+      const mo = Number(fullDateMatch[2]);
+      const da = Number(fullDateMatch[3]);
+      if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) {
+        date = `${y}-${pad2(mo)}-${pad2(da)}`;
+      }
+    }
+    // 2. M月D日 or M/D
+    if (!date) {
+      const mdMatch = fullText.match(/(?:^|[^\d])(\d{1,2})\s*月\s*(\d{1,2})\s*日/) ||
+        fullText.match(/(?:日期|時間|截止|開會|會議|date|on)[:：\s]*(\d{1,2})\s*[\/\-]\s*(\d{1,2})(?!\d)/i);
+      if (mdMatch) {
+        const mo = Number(mdMatch[1]);
+        const da = Number(mdMatch[2]);
+        if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) {
+          let y = now.getFullYear();
+          if (now.getMonth() >= 10 && mo <= 2) y += 1;
+          date = `${y}-${pad2(mo)}-${pad2(da)}`;
+        }
+      }
+    }
+    // 3. 明天 / 後天
+    if (!date) {
+      if (/明天|明日/.test(fullText)) {
+        date = toKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+      } else if (/後天/.test(fullText)) {
+        date = toKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2));
+      }
+    }
+
+    // 時間擷取：HH:mm - HH:mm / 上午下午晚上 X點(半/XX分) / 單一 HH:mm
+    let startTime = '';
+    let endTime = '';
+    const rangeMatch = fullText.match(/(?:^|[^\d])(\d{1,2}):(\d{2})\s*(?:[-~～至到–—])\s*(\d{1,2}):(\d{2})/);
+    if (rangeMatch) {
+      const h1 = Number(rangeMatch[1]);
+      const m1 = Number(rangeMatch[2]);
+      const h2 = Number(rangeMatch[3]);
+      const m2 = Number(rangeMatch[4]);
+      if (h1 <= 23 && m1 <= 59 && h2 <= 23 && m2 <= 59) {
+        startTime = `${pad2(h1)}:${pad2(m1)}`;
+        endTime = `${pad2(h2)}:${pad2(m2)}`;
+      }
+    }
+    if (!startTime) {
+      const zhTime = fullText.match(/(上午|早上|中午|下午|晚上|晚間|AM|PM)?\s*(\d{1,2})\s*(?:[:：](\d{2})|點(?:(\d{1,2})分|半)?)/i);
+      if (zhTime) {
+        let hh = Number(zhTime[2]);
+        let mm = zhTime[3] ? Number(zhTime[3]) : (zhTime[4] ? Number(zhTime[4]) : (/半/.test(zhTime[0]) ? 30 : 0));
+        const mer = (zhTime[1] || '').toUpperCase();
+        if (/(下午|晚上|晚間|PM)/.test(mer) && hh < 12) hh += 12;
+        if (/(上午|早上|AM)/.test(mer) && hh === 12) hh = 0;
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && (zhTime[1] || zhTime[3] || /點/.test(zhTime[0]))) {
+          startTime = `${pad2(hh)}:${pad2(mm)}`;
+        }
+      }
+    }
+
+    // 會議連結或地點擷取
+    let location = '';
+    const meetRx = /https:\/\/(?:meet\.google\.com\/[a-z0-9-]+|(?:[a-z0-9-]+\.)?zoom\.us\/(?:j|my|wc|s)\/[^\s<>)"']+|teams\.(?:microsoft|live)\.com\/[^\s<>)"']+|(?:[a-z0-9-]+\.)?webex\.com\/[^\s<>)"']+|line\.me\/R\/meeting\/[^\s<>)"']+)/i;
+    const meetMatch = fullText.match(meetRx);
+    if (meetMatch) {
+      location = meetMatch[0].replace(/[.,;:!?)\]}>]+$/, '');
+    } else {
+      const locMatch = fullText.match(/(?:地點|會議室|地址|Location|Venue)[:：\s]+([^\n\r]{2,60})/i);
+      if (locMatch) location = locMatch[1].trim();
+    }
+
+    const isBillCue = /繳費|帳單|應繳|信用卡/.test(msg.subject || '');
+    return {
+      type: isBillCue ? 'bill' : 'event',
+      title: msg.subject || '(無主旨)',
+      date,
+      startTime: isBillCue ? '' : startTime,
+      endTime: isBillCue ? '' : endTime,
+      allDay: !startTime,
+      location,
+      notes: `📧 寄件者：${msg.fromName} <${msg.fromEmail}>\n🔗 原信：${msg.webUrl || ''}\n\n${bodyText.slice(0, 380)}`
+    };
+  }
+
   /* ========================================================================
-     6. Gmail 操作（已讀、星號、封存、刪除、套用標籤、全部已讀、回覆與寫信）
+     6. Gmail 操作（已讀、星號、封存、刪除＋5秒復原、批次多選、回覆與寫信）
      ====================================================================== */
+
+  function renderBatchBar() {
+    if (!mEl.batchBar) return;
+    const count = mailState.selectedIds.size;
+    const show = count > 0 && !mailState.selectedId;
+    mEl.batchBar.classList.toggle('hidden', !show);
+    if (mEl.listView) mEl.listView.classList.toggle('has-selection', count > 0);
+    if (mEl.batchCount) mEl.batchCount.textContent = `已選 ${count} 封`;
+    if (mEl.batchSelectAllBtn) {
+      const visible = getFilteredMessages();
+      const allSelected = visible.length > 0 && visible.every((m) => mailState.selectedIds.has(m.id));
+      mEl.batchSelectAllBtn.textContent = allSelected ? '取消全選' : '全選';
+    }
+  }
+
+  async function undoMoveMessages(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) return;
+
+    // 立即還原畫面上的信件順序與未讀計數
+    const sorted = entries.slice().sort((a, b) => a.index - b.index);
+    const existingIds = new Set(mailState.messages.map((m) => m.id));
+    sorted.forEach(({ msg, index }) => {
+      if (!existingIds.has(msg.id)) {
+        const pos = Math.min(Math.max(0, index), mailState.messages.length);
+        mailState.messages.splice(pos, 0, msg);
+        existingIds.add(msg.id);
+        if (msg.unread) mailState.unreadCount++;
+      }
+    });
+    renderHeaderAndAccountBar();
+    renderMailList();
+
+    if (mailState.isDemoMail) {
+      await saveMailCache();
+      toast('↩️ 已復原信件（示範）');
+      return;
+    }
+
+    try {
+      if (entries.length === 1) {
+        const m = entries[0].msg;
+        await bridge().gasPost({ action: 'mailAction', op: 'moveToInbox', messageId: m.id, threadId: m.threadId });
+      } else {
+        const threadIds = Array.from(new Set(entries.map((e) => e.msg.threadId || e.msg.id).filter(Boolean)));
+        await bridge().gasPost({ action: 'mailBatchAction', op: 'moveToInbox', threadIds });
+      }
+      mailState.folderCache.clear();
+      await saveMailCache();
+      toast(`↩️ 已復原 ${entries.length} 封信件回收件匣`);
+    } catch (err) {
+      toast(`復原失敗：${formatGmailError(err)}`, true);
+      await syncGmail({ silent: true, force: true });
+    }
+  }
+
+  async function executeBatchAction(op) {
+    const selectedMsgs = mailState.messages
+      .map((msg, index) => ({ msg, index }))
+      .filter(({ msg }) => mailState.selectedIds.has(msg.id));
+    if (selectedMsgs.length === 0) return;
+
+    const count = selectedMsgs.length;
+    const threadIds = Array.from(new Set(selectedMsgs.map(({ msg }) => msg.threadId || msg.id).filter(Boolean)));
+
+    if (op === 'markRead') {
+      selectedMsgs.forEach(({ msg }) => {
+        if (msg.unread) {
+          msg.unread = false;
+          if (mailState.unreadCount > 0) mailState.unreadCount--;
+        }
+      });
+    } else if (op === 'archive' || op === 'trash') {
+      const idSet = new Set(selectedMsgs.map(({ msg }) => msg.id));
+      selectedMsgs.forEach(({ msg }) => {
+        if (msg.unread && mailState.unreadCount > 0) mailState.unreadCount--;
+        mailState.detailCache.delete(msg.id);
+      });
+      mailState.messages = mailState.messages.filter((m) => !idSet.has(m.id));
+    }
+
+    mailState.selectedIds.clear();
+    renderBatchBar();
+    renderHeaderAndAccountBar();
+    renderMailList();
+
+    if (mailState.isDemoMail) {
+      await saveMailCache();
+      if (op === 'trash' || op === 'archive') {
+        toast(op === 'trash' ? `🗑️ 已刪除 ${count} 封（示範）` : `📦 已封存 ${count} 封（示範）`, {
+          duration: 5500,
+          actionLabel: '復原',
+          onAction: () => undoMoveMessages(selectedMsgs)
+        });
+      } else {
+        toast(`✅ 已將 ${count} 封信標為已讀（示範）`);
+      }
+      return;
+    }
+
+    try {
+      await bridge().gasPost({ action: 'mailBatchAction', op, threadIds });
+      mailState.folderCache.clear();
+      mailState.folderCache.set(mailState.activeFolder || 'inbox', {
+        messages: mailState.messages.slice(),
+        hasMore: mailState.hasMore,
+        ts: Date.now()
+      });
+      await saveMailCache();
+
+      if (op === 'trash' || op === 'archive') {
+        toast(op === 'trash' ? `🗑️ 已將 ${count} 封信移至垃圾桶` : `📦 已封存 ${count} 封信`, {
+          duration: 5500,
+          actionLabel: '復原',
+          onAction: () => undoMoveMessages(selectedMsgs)
+        });
+      } else {
+        toast(`✅ 已將 ${count} 封信標為已讀`);
+      }
+    } catch (err) {
+      toast(`批次操作失敗：${formatGmailError(err)}`, true);
+      await syncGmail({ silent: true, force: true });
+    }
+  }
 
   async function performMessageAction(msg, op, { silent = false, labelName = '' } = {}) {
     const prevUnread = msg.unread;
     const prevStar = msg.starred;
+    const origIndex = mailState.messages.findIndex((m) => m.id === msg.id);
 
     if (op === 'markRead') {
       if (msg.unread) {
@@ -774,6 +1217,7 @@
     } else if (op === 'archive' || op === 'trash') {
       if (msg.unread && mailState.unreadCount > 0) mailState.unreadCount--;
       mailState.messages = mailState.messages.filter((m) => m.id !== msg.id);
+      mailState.selectedIds.delete(msg.id);
       mailState.detailCache.delete(msg.id);
       if (mailState.selectedId === msg.id) closeReaderToList();
     } else if (op === 'applyLabel' && labelName) {
@@ -782,6 +1226,7 @@
       msg.labels = (msg.labels || []).filter((l) => l !== labelName);
     }
 
+    renderBatchBar();
     renderHeaderAndAccountBar();
     renderMailList();
     if (mailState.selectedId === msg.id) {
@@ -792,8 +1237,16 @@
     if (mailState.isDemoMail) {
       await saveMailCache();
       if (!silent) {
-        const names = { markRead: '已標記為已讀', markUnread: '已標記為未讀', star: '已加星號', unstar: '已取消星號', archive: '已封存（示範）', trash: '已刪除（示範）', applyLabel: `已套用標籤「${labelName}」`, removeLabel: `已移除標籤「${labelName}」` };
-        toast(names[op] || '已完成');
+        if (op === 'trash' || op === 'archive') {
+          toast(op === 'trash' ? '🗑️ 已刪除（示範）' : '📦 已封存（示範）', {
+            duration: 5500,
+            actionLabel: '復原',
+            onAction: () => undoMoveMessages([{ msg, index: origIndex < 0 ? 0 : origIndex }])
+          });
+        } else {
+          const names = { markRead: '已標記為已讀', markUnread: '已標記為未讀', star: '已加星號', unstar: '已取消星號', applyLabel: `已套用標籤「${labelName}」`, removeLabel: `已移除標籤「${labelName}」` };
+          toast(names[op] || '已完成');
+        }
       }
       return;
     }
@@ -804,16 +1257,30 @@
       mailState.folderCache.clear();
       mailState.folderCache.set(mailState.activeFolder || 'inbox', {
         messages: mailState.messages.slice(),
+        hasMore: mailState.hasMore,
         ts: Date.now()
       });
       await saveMailCache();
       if (!silent) {
-        const names = { markRead: '已標記為已讀', markUnread: '已標記為未讀', star: '已加星號', unstar: '已取消星號', archive: '已封存', trash: '已移至垃圾桶', applyLabel: `已套用標籤「${labelName}」`, removeLabel: `已移除標籤「${labelName}」` };
-        toast(names[op] || '操作成功');
+        if (op === 'trash' || op === 'archive') {
+          toast(op === 'trash' ? '🗑️ 已移至垃圾桶' : '📦 已封存', {
+            duration: 5500,
+            actionLabel: '復原',
+            onAction: () => undoMoveMessages([{ msg, index: origIndex < 0 ? 0 : origIndex }])
+          });
+        } else {
+          const names = { markRead: '已標記為已讀', markUnread: '已標記為未讀', star: '已加星號', unstar: '已取消星號', applyLabel: `已套用標籤「${labelName}」`, removeLabel: `已移除標籤「${labelName}」` };
+          toast(names[op] || '操作成功');
+        }
       }
     } catch (err) {
       msg.unread = prevUnread;
       msg.starred = prevStar;
+      if ((op === 'trash' || op === 'archive') && !mailState.messages.some((m) => m.id === msg.id)) {
+        const pos = origIndex < 0 ? 0 : Math.min(origIndex, mailState.messages.length);
+        mailState.messages.splice(pos, 0, msg);
+        if (prevUnread) mailState.unreadCount++;
+      }
       renderHeaderAndAccountBar();
       renderMailList();
       toast(`操作失敗：${err.message}`, true);
@@ -950,12 +1417,15 @@
 
   function selectMailFolder(folderKey) {
     mailState.activeFolder = folderKey;
+    mailState.selectedIds.clear();
+    renderBatchBar();
     if (mailState.selectedId) closeReaderToList();
     mEl.folderBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mailFolder === folderKey);
     });
     syncMoreFolderSelectUI();
     if (mailState.isDemoMail) {
+      mailState.hasMore = false;
       renderMailList();
       return;
     }
@@ -964,6 +1434,7 @@
     const cached = mailState.folderCache.get(folderKey);
     if (cached && Array.isArray(cached.messages)) {
       mailState.messages = cached.messages;
+      mailState.hasMore = Boolean(cached.hasMore);
       renderMailList();
       if (Date.now() - cached.ts < FOLDER_CACHE_TTL_MS && !mailState.searchQuery.trim()) {
         return;
@@ -973,6 +1444,7 @@
     }
 
     // 2. 尚未快取「未讀／星號」時，先從收件匣快取即時過濾預覽，同時背景抓取完整清單
+    mailState.hasMore = false;
     const inboxCached = mailState.folderCache.get('inbox');
     if (inboxCached && Array.isArray(inboxCached.messages)) {
       if (folderKey === 'unread') {
@@ -1060,17 +1532,40 @@
     }
 
     filtered.forEach((m) => {
+      const isSelected = mailState.selectedIds.has(m.id);
       const card = document.createElement('div');
-      card.className = `mail-card${m.unread ? '' : ' is-read'}`;
+      card.className = `mail-card${m.unread ? '' : ' is-read'}${isSelected ? ' is-selected' : ''}`;
       card.setAttribute('role', 'button');
       card.tabIndex = 0;
 
       const avInfo = getAvatarInfo(m.fromName || m.fromEmail);
+      const avatarWrap = document.createElement('div');
+      avatarWrap.className = 'mail-avatar-wrap';
+      avatarWrap.title = isSelected ? '取消勾選' : '勾選以批次操作';
+      avatarWrap.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (mailState.selectedIds.has(m.id)) {
+          mailState.selectedIds.delete(m.id);
+        } else {
+          mailState.selectedIds.add(m.id);
+        }
+        renderBatchBar();
+        renderMailList();
+      });
+
       const avatar = document.createElement('div');
       avatar.className = 'mail-avatar';
       avatar.style.background = avInfo.bg;
       avatar.textContent = avInfo.char;
       avatar.setAttribute('aria-hidden', 'true');
+
+      const checkOverlay = document.createElement('div');
+      checkOverlay.className = 'mail-card-check';
+      checkOverlay.textContent = isSelected ? '✓' : '';
+      checkOverlay.setAttribute('aria-hidden', 'true');
+
+      avatarWrap.appendChild(avatar);
+      avatarWrap.appendChild(checkOverlay);
 
       const body = document.createElement('div');
       body.className = 'mail-card-body';
@@ -1085,6 +1580,14 @@
       sender.className = 'mail-card-sender';
       sender.textContent = m.fromName || m.fromEmail || '(未知寄件者)';
       senderRow.appendChild(sender);
+
+      if (Number(m.messageCount) > 1) {
+        const cntPill = document.createElement('span');
+        cntPill.className = 'mail-thread-count-pill';
+        cntPill.title = `此討論串共有 ${m.messageCount} 封往來信件`;
+        cntPill.textContent = String(m.messageCount);
+        senderRow.appendChild(cntPill);
+      }
 
       (m.labels || []).slice(0, 2).forEach((lb) => {
         const lbChip = document.createElement('span');
@@ -1180,7 +1683,7 @@
       body.appendChild(subjRow);
       body.appendChild(bottom);
 
-      card.appendChild(avatar);
+      card.appendChild(avatarWrap);
       card.appendChild(body);
 
       card.addEventListener('click', () => openFullEmail(m));
@@ -1193,6 +1696,21 @@
 
       frag.appendChild(card);
     });
+
+    if (mailState.hasMore && !mailState.isDemoMail) {
+      const moreWrap = document.createElement('div');
+      moreWrap.className = 'mail-load-more-wrap';
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'mail-load-more-btn';
+      moreBtn.disabled = mailState.isLoadingMore;
+      moreBtn.textContent = mailState.isLoadingMore ? '載入更多信件中…' : '載入更多信件（+20 封）';
+      moreBtn.addEventListener('click', () => {
+        syncGmail({ silent: true, append: true });
+      });
+      moreWrap.appendChild(moreBtn);
+      frag.appendChild(moreWrap);
+    }
 
     mEl.listContainer.replaceChildren(frag);
   }
@@ -1242,7 +1760,7 @@
     if (mEl.gmailStatusText) {
       const b = bridge();
       if (b && b.isGasConfigured()) {
-        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.3.3 並點上方「🧪 測試 Gmail 收信」）';
+        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.4.0 並點上方「🧪 測試 Gmail 收信」）';
         mEl.gmailStatusText.className = 'helper-text ok';
       } else {
         mEl.gmailStatusText.textContent = 'ℹ️ 請先至「🔗 日曆」分頁填寫 GAS Web App 網址與 API Token，即可自動啟用 Gmail。';
@@ -1318,6 +1836,31 @@
     if (mEl.fabComposeBtn) mEl.fabComposeBtn.addEventListener('click', openComposeModal);
     if (mEl.openSettingsBannerBtn) mEl.openSettingsBannerBtn.addEventListener('click', () => bridge().openSettings('mail'));
 
+    // 批次多選操作列
+    if (mEl.batchSelectAllBtn) {
+      mEl.batchSelectAllBtn.addEventListener('click', () => {
+        const visible = getFilteredMessages();
+        const allSelected = visible.length > 0 && visible.every((m) => mailState.selectedIds.has(m.id));
+        if (allSelected) {
+          mailState.selectedIds.clear();
+        } else {
+          visible.forEach((m) => mailState.selectedIds.add(m.id));
+        }
+        renderBatchBar();
+        renderMailList();
+      });
+    }
+    if (mEl.batchReadBtn) mEl.batchReadBtn.addEventListener('click', () => executeBatchAction('markRead'));
+    if (mEl.batchArchiveBtn) mEl.batchArchiveBtn.addEventListener('click', () => executeBatchAction('archive'));
+    if (mEl.batchTrashBtn) mEl.batchTrashBtn.addEventListener('click', () => executeBatchAction('trash'));
+    if (mEl.batchCancelBtn) {
+      mEl.batchCancelBtn.addEventListener('click', () => {
+        mailState.selectedIds.clear();
+        renderBatchBar();
+        renderMailList();
+      });
+    }
+
     const urlParams = new URLSearchParams(window.location.search);
     if (mEl.openSidePanelBtn && urlParams.get('shellMode') === 'popup' && !window.AndroidBridge) {
       mEl.openSidePanelBtn.classList.remove('hidden');
@@ -1372,11 +1915,15 @@
         const msg = getSelectedSummary();
         if (!msg) return;
         const detail = mailState.detailCache.get(msg.id) || msg;
-        bridge().openAddModalWithPrefill({
-          type: 'event',
-          title: msg.subject,
-          notes: `📧 寄件者：${msg.fromName} <${msg.fromEmail}>\n\n${(detail.plainBody || msg.snippet || '').slice(0, 400)}`
-        });
+        const prefill = extractEventPrefillFromEmail(msg, detail);
+        bridge().openAddModalWithPrefill(prefill);
+        const cues = [];
+        if (prefill.date) cues.push(prefill.date);
+        if (prefill.startTime) cues.push(prefill.startTime);
+        if (prefill.location) cues.push('地點／會議連結');
+        if (cues.length > 0) {
+          toast(`✨ 已自動帶入：${cues.join(' · ')}`);
+        }
       });
     }
 
@@ -1385,10 +1932,12 @@
         const msg = getSelectedSummary();
         if (!msg) return;
         const detail = mailState.detailCache.get(msg.id) || msg;
+        const prefill = extractEventPrefillFromEmail(msg, detail);
         bridge().openAddModalWithPrefill({
           type: 'task',
           title: `處理信件：${msg.subject}`,
-          notes: `📧 寄件者：${msg.fromName} <${msg.fromEmail}>\n${(detail.plainBody || msg.snippet || '').slice(0, 300)}`
+          date: prefill.date || '',
+          notes: prefill.notes
         });
       });
     }
@@ -1405,6 +1954,15 @@
         mailState.bodyMode = 'text';
         const msg = getSelectedSummary();
         if (msg) renderBodyContent(mailState.detailCache.get(msg.id) || msg);
+      });
+    }
+    if (mEl.modeDarkBtn) {
+      mEl.modeDarkBtn.addEventListener('click', async () => {
+        mailState.settings.darkReader = !mailState.settings.darkReader;
+        await mailStorageSet(STORAGE_KEY_MAIL_SETTINGS, mailState.settings);
+        const msg = getSelectedSummary();
+        if (msg) renderBodyContent(mailState.detailCache.get(msg.id) || msg);
+        toast(mailState.settings.darkReader ? '🌙 已開啟深色護眼內文模式' : '☀️ 已切回原色內文模式');
       });
     }
 
@@ -1474,7 +2032,7 @@
         try {
           const res = await b.gasGet({ action: 'getMailList', limit: 3, folder: 'inbox' });
           const lbCount = Array.isArray(res.userLabels) ? res.userLabels.length : 0;
-          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.3.3'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
+          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.4.0'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
           mEl.gmailStatusText.className = 'helper-text ok';
         } catch (err) {
           mEl.gmailStatusText.textContent = `❌ ${formatGmailError(err)}`;

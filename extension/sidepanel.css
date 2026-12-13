@@ -4745,3 +4745,288 @@ select optgroup,
   color: var(--text-muted);
 }
 
+/* ==========================================================================
+   v2.4.0 — Undo Toast, Multi-Select Batch Bar, Load More, Thread History,
+   Downloadable Attachments, Dark Reader Toggle, Credit Card Smart Clean Row
+   ========================================================================== */
+
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.toast.is-error {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.toast-action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, transform 0.1s ease;
+}
+
+.toast-action-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.toast-action-btn:active {
+  transform: scale(0.96);
+}
+
+/* 多選批次操作列 */
+.mail-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  flex-shrink: 0;
+}
+
+.mail-batch-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mail-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.mail-batch-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.mail-batch-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mail-batch-btn.danger:hover {
+  border-color: var(--bill-badge-text, #dc2626);
+  background: var(--bill-badge-bg, rgba(220, 38, 38, 0.12));
+  color: var(--bill-badge-text, #dc2626);
+}
+
+/* 卡片頭像／核取方塊無縫切換 */
+.mail-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  cursor: pointer;
+}
+
+.mail-card-check {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.mail-card:hover .mail-card-check,
+.mail-list-view.has-selection .mail-card-check,
+.mail-card.is-selected .mail-card-check {
+  opacity: 1;
+}
+
+.mail-card.is-selected .mail-card-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mail-card.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+}
+
+.mail-thread-count-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+/* 載入更多按鈕 */
+.mail-load-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 24px;
+}
+
+.mail-load-more-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 7px 18px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.mail-load-more-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface-subtle);
+}
+
+.mail-load-more-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* 可點擊下載附件晶片 */
+.mail-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.mail-att-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.mail-att-chip:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* 多封往來討論串摺疊歷史區 */
+.mail-thread-history {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  padding: 6px 10px;
+}
+
+.mail-thread-history-summary {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 3px 2px;
+  user-select: none;
+}
+
+.mail-thread-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mail-thread-msg-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mail-thread-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.mail-thread-msg-sender {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mail-thread-msg-date {
+  color: var(--text-muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.mail-thread-msg-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.mail-thread-msg-atts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+/* 信用卡 1 個月歸檔至「信用卡資訊」強調列 */
+.mail-clean-row.accent-row {
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+.mail-clean-row.accent-row:hover {
+  border-color: var(--accent);
+}
+
+

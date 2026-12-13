@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '2.3.3';
+const API_VERSION = '2.4.0';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -131,16 +131,26 @@ function doGet(e) {
 
     if (action === 'getMailList') {
       const limit = Math.min(50, Math.max(1, Number(params.limit) || 20));
+      const offset = Math.max(0, Number(params.offset) || 0);
       const folder = String(params.folder || 'inbox');
       const q = String(params.q || '').trim();
       const includeLabels = params.includeLabels !== '0';
       const noCache = params.nocache === '1';
-      const mailPayload = getGmailList_(limit, folder, q, includeLabels, noCache);
+      const mailPayload = getGmailList_(limit, folder, q, includeLabels, noCache, offset);
       return jsonResponse_({
         ok: true,
         apiVersion: API_VERSION,
         provider: 'gmail',
         ...mailPayload
+      });
+    }
+
+    if (action === 'getMailBadge') {
+      const badgePayload = getGmailBadge_();
+      return jsonResponse_({
+        ok: true,
+        apiVersion: API_VERSION,
+        ...badgePayload
       });
     }
 
@@ -154,6 +164,20 @@ function doGet(e) {
         ok: true,
         apiVersion: API_VERSION,
         message: detail
+      });
+    }
+
+    if (action === 'getAttachment') {
+      const messageId = String(params.messageId || '').trim();
+      const index = Math.max(0, Number(params.index) || 0);
+      if (!messageId) {
+        throw new Error('缺少 messageId 參數');
+      }
+      const att = getGmailAttachment_(messageId, index);
+      return jsonResponse_({
+        ok: true,
+        apiVersion: API_VERSION,
+        attachment: att
       });
     }
 
@@ -227,6 +251,11 @@ function doPost(e) {
 
     if (action === 'mailAction') {
       const res = executeGmailAction_(body);
+      return jsonResponse_({ ok: true, ...res });
+    }
+
+    if (action === 'mailBatchAction') {
+      const res = executeGmailBatchAction_(body);
       return jsonResponse_({ ok: true, ...res });
     }
 
@@ -1284,7 +1313,7 @@ function getCachedGmailUserLabels_(forceRefresh) {
   return userLabels;
 }
 
-function getGmailList_(limit, folder, q, includeLabels, noCache) {
+function getGmailList_(limit, folder, q, includeLabels, noCache, offset) {
   let query = 'in:inbox';
   let activeLabelName = '';
   if (folder === 'unread') {
@@ -1318,8 +1347,12 @@ function getGmailList_(limit, folder, q, includeLabels, noCache) {
     query = query + ' ' + q;
   }
 
-  // 1. 一次搜尋取得討論串清單（1 RPC）
-  const threads = GmailApp.search(query, 0, limit);
+  // 1. 一次搜尋取得討論串清單（多抓 1 筆以判斷是否還有下一頁，1 RPC）
+  const startOffset = Math.max(0, Number(offset) || 0);
+  const rawThreads = GmailApp.search(query, startOffset, limit + 1);
+  const hasMore = rawThreads.length > limit;
+  const threads = hasMore ? rawThreads.slice(0, limit) : rawThreads;
+
   const unreadCount = GmailApp.getInboxUnreadCount();
   let userEmail = '';
   try {
@@ -1334,7 +1367,7 @@ function getGmailList_(limit, folder, q, includeLabels, noCache) {
 
   // 4. 用 1 次批次搜尋取代每封 thread.isImportant()（僅於有未讀信時查詢，供桌面通知使用）
   const importantIdMap = {};
-  if (unreadCount > 0 && !q && (folder === 'inbox' || folder === 'primary' || folder === 'unread')) {
+  if (startOffset === 0 && unreadCount > 0 && !q && (folder === 'inbox' || folder === 'primary' || folder === 'unread')) {
     try {
       const impThreads = GmailApp.search('in:inbox is:unread is:important', 0, 10);
       for (var k = 0; k < impThreads.length; k++) {
@@ -1399,12 +1432,52 @@ function getGmailList_(limit, folder, q, includeLabels, noCache) {
   const result = {
     email: userEmail,
     unreadCount: unreadCount,
+    hasMore: hasMore,
+    offset: startOffset,
     messages: messagesOut
   };
   if (userLabels !== null) {
     result.userLabels = userLabels;
   }
   return result;
+}
+
+/**
+ * 超輕量背景輪詢端點：只查未讀數＋最新 5 封重要未讀信，供 Chrome 背景 Service Worker 即時更新紅點與通知
+ */
+function getGmailBadge_() {
+  const unreadCount = GmailApp.getInboxUnreadCount();
+  const importantUnread = [];
+
+  if (unreadCount > 0) {
+    try {
+      const impThreads = GmailApp.search('in:inbox is:unread is:important', 0, 5);
+      if (impThreads.length > 0) {
+        const batch = GmailApp.getMessagesForThreads(impThreads);
+        for (var i = 0; i < impThreads.length; i++) {
+          const msgs = batch[i];
+          if (!msgs || msgs.length === 0) continue;
+          const latest = msgs[msgs.length - 1];
+          const parsedFrom = parseFromHeader_(latest.getFrom() || '');
+          const threadId = impThreads[i].getId();
+          importantUnread.push({
+            key: 'gmail:' + latest.getId(),
+            provider: 'gmail',
+            fromName: parsedFrom.name,
+            subject: latest.getSubject() || '(無主旨)',
+            category: 'important',
+            webUrl: 'https://mail.google.com/mail/u/0/#inbox/' + threadId,
+            date: latest.getDate().toISOString()
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
+  return {
+    unreadCount: unreadCount,
+    importantUnread: importantUnread
+  };
 }
 
 function getGmailDetail_(messageId) {
@@ -1418,19 +1491,50 @@ function getGmailDetail_(messageId) {
   const plainBody = (msg.getPlainBody() || '').slice(0, 60000);
   const htmlBody = (msg.getBody() || '').slice(0, 180000);
   const labels = thread.getLabels().map(function (lb) { return lb.getName(); });
-  const attachments = [];
+
+  function extractAttMeta(m) {
+    const out = [];
+    try {
+      m.getAttachments({ includeInlineImages: false }).forEach(function (att, idx) {
+        out.push({
+          index: idx,
+          name: att.getName(),
+          contentType: att.getContentType(),
+          size: att.getSize()
+        });
+      });
+    } catch (e) {}
+    return out;
+  }
+
+  const attachments = extractAttMeta(msg);
+  const currentId = msg.getId();
+
+  // 回傳同討論串的來回歷史訊息（最多最新 12 封），讓閱讀器可展開完整對話串
+  const threadMessages = [];
   try {
-    msg.getAttachments({ includeInlineImages: false }).forEach(function (att) {
-      attachments.push({
-        name: att.getName(),
-        contentType: att.getContentType(),
-        size: att.getSize()
+    const allMsgs = thread.getMessages();
+    const recentMsgs = allMsgs.length > 12 ? allMsgs.slice(allMsgs.length - 12) : allMsgs;
+    recentMsgs.forEach(function (m) {
+      const mId = m.getId();
+      const pf = parseFromHeader_(m.getFrom() || '');
+      const isCur = mId === currentId;
+      threadMessages.push({
+        id: mId,
+        isCurrent: isCur,
+        fromName: pf.name,
+        fromEmail: pf.email,
+        to: m.getTo() || '',
+        date: m.getDate().toISOString(),
+        plainBody: isCur ? plainBody : (m.getPlainBody() || '').slice(0, 20000),
+        htmlBody: isCur ? '' : (m.getBody() || '').slice(0, 60000),
+        attachments: isCur ? attachments : extractAttMeta(m)
       });
     });
   } catch (e) {}
 
   return {
-    id: msg.getId(),
+    id: currentId,
     threadId: thread.getId(),
     provider: 'gmail',
     fromName: parsedFrom.name,
@@ -1447,7 +1551,31 @@ function getGmailDetail_(messageId) {
     plainBody: plainBody,
     htmlBody: htmlBody,
     attachments: attachments,
+    threadMessages: threadMessages,
     webUrl: 'https://mail.google.com/mail/u/0/#inbox/' + thread.getId()
+  };
+}
+
+function getGmailAttachment_(messageId, index) {
+  const msg = GmailApp.getMessageById(messageId);
+  if (!msg) {
+    throw new Error('找不到指定的 Gmail 信件');
+  }
+  const atts = msg.getAttachments({ includeInlineImages: false });
+  if (!atts || index < 0 || index >= atts.length) {
+    throw new Error('找不到指定的附件');
+  }
+  const att = atts[index];
+  const bytes = att.getBytes();
+  const maxSize = 8 * 1024 * 1024; // 8 MB 上限，確保 GAS 回應穩定快速
+  if (bytes.length > maxSize) {
+    throw new Error('附件超過 8 MB，請改點右上角「↗」在 Gmail 網頁版下載');
+  }
+  return {
+    name: att.getName() || 'attachment',
+    contentType: att.getContentType() || 'application/octet-stream',
+    size: bytes.length,
+    base64: Utilities.base64Encode(bytes)
   };
 }
 
@@ -1499,6 +1627,8 @@ function executeGmailAction_(body) {
     thread.moveToArchive();
   } else if (op === 'trash') {
     thread.moveToTrash();
+  } else if (op === 'moveToInbox') {
+    thread.moveToInbox();
   } else if (op === 'markSpam') {
     thread.moveToSpam();
   } else if (op === 'applyLabel') {
@@ -1516,6 +1646,42 @@ function executeGmailAction_(body) {
   }
 
   return { op: op, messageId: messageId, threadId: thread.getId() };
+}
+
+function executeGmailBatchAction_(body) {
+  const op = String(body.op || '').trim();
+  const rawIds = Array.isArray(body.threadIds) ? body.threadIds : [];
+  if (rawIds.length === 0) {
+    return { op: op, count: 0 };
+  }
+
+  const threads = [];
+  rawIds.slice(0, 50).forEach(function (id) {
+    if (!id) return;
+    try {
+      const th = GmailApp.getThreadById(String(id).trim());
+      if (th) threads.push(th);
+    } catch (e) {}
+  });
+  if (threads.length === 0) {
+    return { op: op, count: 0 };
+  }
+
+  if (op === 'trash') {
+    GmailApp.moveThreadsToTrash(threads);
+  } else if (op === 'archive') {
+    GmailApp.moveThreadsToArchive(threads);
+  } else if (op === 'markRead') {
+    GmailApp.markThreadsRead(threads);
+  } else if (op === 'markUnread') {
+    GmailApp.markThreadsUnread(threads);
+  } else if (op === 'moveToInbox') {
+    GmailApp.moveThreadsToInbox(threads);
+  } else {
+    throw new Error('不支援的批次 Gmail 操作：' + op);
+  }
+
+  return { op: op, count: threads.length };
 }
 
 function sendGmailMessage_(body) {
@@ -1550,12 +1716,18 @@ function sendGmailMessage_(body) {
 /**
  * 智慧整理預覽（完全走 Gmail 原生分類與語法，零 API Key、先掃描不改動任何信件）
  */
+const CREDIT_CARD_LABEL_NAME = '信用卡資訊';
+const CREDIT_CARD_STATEMENT_QUERY =
+  '((信用卡 (帳單 OR 對帳單 OR 電子帳單 OR 消費明細 OR 繳款截止 OR 應繳 OR 結帳)) OR "信用卡帳單" OR "信用卡對帳單" OR "信用卡電子帳單" OR "信用卡電子對帳單" OR "credit card statement")';
+
 const SMART_CLEAN_QUERIES = {
-  olderThan14d: "in:inbox older_than:14d -is:starred",
-  promotions: "in:inbox category:promotions older_than:7d -is:starred",
-  social: "in:inbox category:social older_than:7d -is:starred",
-  otp: "in:inbox older_than:3d -is:starred (驗證碼 OR 動態密碼 OR 一次性密碼 OR \"verification code\" OR \"security code\" OR \"one-time password\" OR \"登入通知\")",
-  readUpdates: "in:inbox category:updates older_than:14d is:read -is:starred"
+  creditCardOld: '(label:"' + CREDIT_CARD_LABEL_NAME + '" OR ' + CREDIT_CARD_STATEMENT_QUERY + ') older_than:30d -is:starred -in:trash',
+  creditCardRecent: 'in:inbox ' + CREDIT_CARD_STATEMENT_QUERY + ' newer_than:30d -in:trash',
+  olderThan14d: 'in:inbox older_than:14d -is:starred -label:"' + CREDIT_CARD_LABEL_NAME + '"',
+  promotions: 'in:inbox category:promotions older_than:7d -is:starred',
+  social: 'in:inbox category:social older_than:7d -is:starred',
+  otp: 'in:inbox older_than:3d -is:starred (驗證碼 OR 動態密碼 OR 一次性密碼 OR "verification code" OR "security code" OR "one-time password" OR "登入通知")',
+  readUpdates: 'in:inbox category:updates older_than:14d is:read -is:starred'
 };
 
 function previewGmailSmartClean_() {
@@ -1575,14 +1747,18 @@ function previewGmailSmartClean_() {
 }
 
 /**
- * 執行智慧整理：
- * - 若勾選 trashOlderThan14d：將收件匣超過 14 天且未加星號的信件直接移至垃圾桶（保留 30 天可復原）
- * - 其餘勾選分類：標為已讀並封存（隨時可在所有郵件找回）
- * - 順便掃描新帳單寫入 Google 日曆
+ * 執行智慧整理（嚴格依序執行，確保信用卡對帳單 30 天規則與一般信件 14 天規則互不衝突）：
+ * 1. syncBills：先掃描帳單寫入 Google 日曆（避免歸檔或刪除前漏掃）
+ * 2. trashCreditCardOld：超過 1 個月（30 天）的信用卡對帳單／信用卡資訊標籤信件（未加星號）→ 直接移至垃圾桶
+ * 3. organizeCreditCardRecent：1 個月內的信用卡對帳單 → 標記並歸檔至「信用卡資訊」標籤（免受 14 天刪信影響）
+ * 4. trashOlderThan14d：其餘超過 14 天的收件匣信件（未加星號、已排除信用卡資訊）→ 直接移至垃圾桶
+ * 5. 其餘勾選分類（促銷／社交／驗證碼／舊已讀通知）→ 標為已讀並封存
  */
 function runGmailSmartClean_(options) {
   const opts = options || {};
   const stats = {
+    trashedCreditCardOld: 0,
+    organizedCreditCardRecent: 0,
     trashedOlderThan14d: 0,
     promotions: 0,
     social: 0,
@@ -1613,31 +1789,55 @@ function runGmailSmartClean_(options) {
     return threads.length;
   }
 
-  // 先執行「超過 14 天直接刪除」，避免被後續封存規則先封存掉
-  if (opts.trashOlderThan14d) {
-    stats.trashedOlderThan14d = trashByKey("olderThan14d");
-  }
-  if (opts.cleanPromotions) {
-    stats.promotions = archiveByKey("promotions");
-    stats.totalArchived += stats.promotions;
-  }
-  if (opts.cleanSocial) {
-    stats.social = archiveByKey("social");
-    stats.totalArchived += stats.social;
-  }
-  if (opts.cleanOtp) {
-    stats.otp = archiveByKey("otp");
-    stats.totalArchived += stats.otp;
-  }
-  if (opts.cleanReadUpdates) {
-    stats.readUpdates = archiveByKey("readUpdates");
-    stats.totalArchived += stats.readUpdates;
-  }
+  // 1. 先掃描新帳單寫入 Google 日曆
   if (opts.syncBills) {
     try {
       const billRes = scanGmailBillsAndAddToCalendar();
       stats.billsAdded = billRes.addedCount || 0;
     } catch (err) {}
+  }
+
+  // 2. 超過 1 個月的信用卡對帳單（含已標記「信用卡資訊」的舊帳單）直接移至垃圾桶
+  if (opts.trashCreditCardOld) {
+    stats.trashedCreditCardOld = trashByKey('creditCardOld');
+  }
+
+  // 3. 1 個月內的信用卡對帳單：標記並存放至「信用卡資訊」分類（歸檔出收件匣，安全保留 30 天）
+  if (opts.organizeCreditCardRecent) {
+    const ccLabel = getOrCreateGmailLabel_(CREDIT_CARD_LABEL_NAME);
+    let totalOrganized = 0;
+    for (let batch = 0; batch < 2; batch++) {
+      const threads = GmailApp.search(SMART_CLEAN_QUERIES.creditCardRecent, 0, 100);
+      if (threads.length === 0) break;
+      ccLabel.addToThreads(threads);
+      GmailApp.moveThreadsToArchive(threads);
+      totalOrganized += threads.length;
+      if (threads.length < 100) break;
+    }
+    stats.organizedCreditCardRecent = totalOrganized;
+  }
+
+  // 4. 其餘超過 14 天的未加星號收件匣信件 → 直接移至垃圾桶
+  if (opts.trashOlderThan14d) {
+    stats.trashedOlderThan14d = trashByKey('olderThan14d');
+  }
+
+  // 5. 其餘勾選雜信分類 → 標為已讀並封存
+  if (opts.cleanPromotions) {
+    stats.promotions = archiveByKey('promotions');
+    stats.totalArchived += stats.promotions;
+  }
+  if (opts.cleanSocial) {
+    stats.social = archiveByKey('social');
+    stats.totalArchived += stats.social;
+  }
+  if (opts.cleanOtp) {
+    stats.otp = archiveByKey('otp');
+    stats.totalArchived += stats.otp;
+  }
+  if (opts.cleanReadUpdates) {
+    stats.readUpdates = archiveByKey('readUpdates');
+    stats.totalArchived += stats.readUpdates;
   }
 
   return stats;
@@ -1669,7 +1869,7 @@ function setupDailyTrigger() {
 }
 
 /**
- * 選配：設定每天早上 07:45 自動刪除超過 14 天未加星號收件匣信件、清理過期促銷／社交／驗證碼並掃描帳單
+ * 選配：設定每天早上 07:45 自動整理收件匣（含信用卡對帳單 30 天歸檔／逾期刪除、14 天舊信刪除與帳單入曆）
  */
 function setupMailAutoOrganizeTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
@@ -1686,11 +1886,13 @@ function setupMailAutoOrganizeTrigger() {
     .nearMinute(45)
     .create();
 
-  Logger.log("✅ 已設定每日 07:45 自動智慧整理 Gmail 收件匣（含刪除超過 14 天未加星號信件）！");
+  Logger.log("✅ 已設定每日 07:45 自動智慧整理 Gmail 收件匣（含信用卡對帳單 30 天歸檔與自動刪除）！");
 }
 
 function runScheduledMailOrganize() {
   const res = runGmailSmartClean_({
+    trashCreditCardOld: true,
+    organizeCreditCardRecent: true,
     trashOlderThan14d: true,
     cleanPromotions: true,
     cleanSocial: true,

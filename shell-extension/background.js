@@ -1,10 +1,12 @@
 const STORAGE_KEY_SETTINGS = 'smartcal_settings_v1';
 const STORAGE_KEY_CACHE = 'smartcal_cache_v1';
+const STORAGE_KEY_MAIL_SETTINGS = 'smartcal_mail_settings_v1';
 const STORAGE_KEY_MAIL_CACHE = 'smartcal_mail_cache_v1';
 const STORAGE_KEY_NOTIFIED = 'smartcal_notified_v1';
 const STORAGE_KEY_MAIL_NOTIFIED = 'smartcal_mail_notified_v1';
 const STORAGE_KEY_NOTIF_URLS = 'smartcal_notif_urls_v1';
 const ALARM_TICK = 'smartcal-reminder-tick';
+const ALARM_MAIL_POLL = 'smartcal-mail-poll';
 
 const MEETING_PATTERNS = [
   /https:\/\/meet\.google\.com\/[a-z0-9-]+(?:[/?#][^\s<>)"']*)?/i,
@@ -454,6 +456,57 @@ async function updateBadgeAndReminders() {
   }
 }
 
+let isBackgroundPollingMail = false;
+
+async function pollGmailBadgeInBackground(force = false) {
+  if (isBackgroundPollingMail || !chrome.storage || !chrome.storage.local) return;
+  isBackgroundPollingMail = true;
+  try {
+    const store = await chrome.storage.local.get([
+      STORAGE_KEY_SETTINGS,
+      STORAGE_KEY_MAIL_SETTINGS,
+      STORAGE_KEY_MAIL_CACHE
+    ]);
+    const settings = store[STORAGE_KEY_SETTINGS] || {};
+    const mailSettings = store[STORAGE_KEY_MAIL_SETTINGS] || {};
+    const mailCache = (store[STORAGE_KEY_MAIL_CACHE] && typeof store[STORAGE_KEY_MAIL_CACHE] === 'object')
+      ? store[STORAGE_KEY_MAIL_CACHE]
+      : {};
+
+    const gasUrl = String(settings.gasUrl || '').trim();
+    const gasToken = String(settings.gasToken || '').trim();
+    if (!gasUrl || !gasToken || mailSettings.gmailEnabled === false) return;
+
+    const lastTouch = Math.max(Number(mailCache.lastBadgePollAt || 0), Number(mailCache.lastSyncAt || 0));
+    if (!force && lastTouch && Date.now() - lastTouch < 2.5 * 60 * 1000) {
+      return;
+    }
+
+    const url = new URL(gasUrl);
+    url.searchParams.set('token', gasToken);
+    url.searchParams.set('action', 'getMailBadge');
+
+    const resp = await fetch(url.toString(), { method: 'GET', redirect: 'follow' });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (!data || !data.ok || typeof data.unreadCount !== 'number') return;
+
+    const nextCache = {
+      ...mailCache,
+      unreadCounts: { all: data.unreadCount, gmail: data.unreadCount },
+      importantUnread: Array.isArray(data.importantUnread) ? data.importantUnread : (mailCache.importantUnread || []),
+      desktopMailNotif: mailSettings.desktopMailNotif !== false,
+      lastBadgePollAt: Date.now(),
+      isDemoMail: false
+    };
+    await chrome.storage.local.set({ [STORAGE_KEY_MAIL_CACHE]: nextCache });
+  } catch (err) {
+    // 靜默忽略網路暫時離線或舊版 GAS（尚未升級 v2.4.0）
+  } finally {
+    isBackgroundPollingMail = false;
+  }
+}
+
 function configureBehavior() {
   if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
     chrome.sidePanel
@@ -473,9 +526,11 @@ function configureBehavior() {
 
   if (chrome.alarms) {
     chrome.alarms.create(ALARM_TICK, { periodInMinutes: 1 });
+    chrome.alarms.create(ALARM_MAIL_POLL, { periodInMinutes: 3 });
   }
 
   updateBadgeAndReminders().catch(() => {});
+  pollGmailBadgeInBackground(true).catch(() => {});
 }
 
 chrome.runtime.onInstalled.addListener(configureBehavior);
@@ -483,8 +538,11 @@ chrome.runtime.onStartup.addListener(configureBehavior);
 
 if (chrome.alarms) {
   chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm && alarm.name === ALARM_TICK) {
+    if (!alarm) return;
+    if (alarm.name === ALARM_TICK) {
       updateBadgeAndReminders().catch(() => {});
+    } else if (alarm.name === ALARM_MAIL_POLL) {
+      pollGmailBadgeInBackground(false).catch(() => {});
     }
   });
 }

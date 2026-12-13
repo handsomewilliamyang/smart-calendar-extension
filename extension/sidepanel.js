@@ -8,7 +8,7 @@
   const STORAGE_KEY_SETTINGS = 'smartcal_settings_v1';
   const STORAGE_KEY_CACHE = 'smartcal_cache_v1';
   const STORAGE_KEY_WEATHER_CACHE = 'smartcal_weather_cache_v1';
-  const REQUIRED_GAS_VERSION = '2.3.3';
+  const REQUIRED_GAS_VERSION = '2.4.0';
   const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
   const WEATHER_TTL_MS = 15 * 60 * 1000;
   const MAX_CACHED_MONTHS = 6;
@@ -4696,8 +4696,48 @@
   }
 
   let toastTimer = null;
-  function showToast(msg, duration = 2600) {
-    el.toast.textContent = msg;
+  function showToast(msg, durationOrOpts = 2600) {
+    let duration = 2600;
+    let isError = false;
+    let actionLabel = '';
+    let onAction = null;
+
+    if (typeof durationOrOpts === 'number') {
+      duration = durationOrOpts;
+    } else if (typeof durationOrOpts === 'boolean') {
+      isError = durationOrOpts;
+      duration = isError ? 4000 : 2600;
+    } else if (durationOrOpts && typeof durationOrOpts === 'object') {
+      isError = Boolean(durationOrOpts.isError);
+      duration = Number(durationOrOpts.duration) || (durationOrOpts.actionLabel ? 5200 : (isError ? 4000 : 2600));
+      actionLabel = String(durationOrOpts.actionLabel || '');
+      onAction = typeof durationOrOpts.onAction === 'function' ? durationOrOpts.onAction : null;
+    }
+
+    el.toast.innerHTML = '';
+    el.toast.classList.toggle('is-error', isError);
+
+    const span = document.createElement('span');
+    span.textContent = msg;
+    el.toast.appendChild(span);
+
+    if (actionLabel && onAction) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action-btn';
+      btn.textContent = actionLabel;
+      btn.addEventListener('click', () => {
+        if (toastTimer) clearTimeout(toastTimer);
+        el.toast.classList.add('hidden');
+        try {
+          onAction();
+        } catch (err) {
+          console.error('Toast action error:', err);
+        }
+      });
+      el.toast.appendChild(btn);
+    }
+
     el.toast.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
@@ -5356,7 +5396,7 @@
     gasPost: (payload) => gasPost(payload),
     storageGet: (key) => storageGet(key),
     storageSet: (key, value) => storageSet(key, value),
-    showToast: (msg, isError = false) => showToast(msg, isError),
+    showToast: (msg, opts = false) => showToast(msg, opts),
     openSettings: (tab = 'mail') => openSettingsModal(tab),
     refreshCalendar: () => (isConfigured() ? syncMonthData({ silent: true }) : Promise.resolve()),
     openAddModalWithPrefill: (prefill = {}) => {
