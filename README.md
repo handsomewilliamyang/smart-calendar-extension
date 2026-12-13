@@ -1,15 +1,15 @@
-# Smart Calendar 智慧月曆 & 整合收件匣（Chrome Popup + Android App & 桌面小工具 + GAS）
+# Smart Calendar 智慧月曆 & Gmail 收件匣（Chrome Popup + Android App & 桌面小工具 + GAS）
 
-跨桌機與手機的個人智慧月曆與統一收件匣（目前版本 **`v2.1.0`**）：
+跨桌機與手機的個人智慧月曆與 Gmail 收件匣（目前版本 **`v2.3.0`**）：
 
-- **📬 統一郵件中心（Gmail + Outlook + Yahoo）**：頂部一鍵切換「📅 日曆 / 📬 郵件」（快捷鍵 `Alt+1` / `Alt+2`），雙欄閱讀、沙盒安全 HTML 預覽、已讀／星號／歸檔／刪除／回覆／寫信全支援；點開才載入內文（Lazy Loading），極省記憶體
-- **✨ 自動整理信件 + Gemini AI 智慧助理**：內建規則引擎自動分類（帳單、物流、工作、驗證碼、促銷）、自動套 Gmail 標籤、自動歸檔過期驗證碼與促銷信、自訂規則；選配免費 Gemini API Key 可一鍵產生重點摘要、擷取行程／待辦直接寫入日曆與 Tasks、以及自動擬回覆草稿
+- **📬 Gmail 收件匣（Checker Plus 風格，完全走 Gmail 原生規則）**：頂部一鍵切換「📅 日曆 / 📬 郵件」（快捷鍵 `Alt+1` / `Alt+2`），彩色圓形頭像大卡片列表、點入整頁滿寬閱讀完整信件、完整支援 Gmail 原生分類（主要／最新資訊／促銷／社交）與你在 Gmail 自建的標籤、已讀／星號／封存／刪除／回覆／寫信，且 Chrome 工具列圖示採 **右上紅（未讀信）＋下方藍（下場行程）** 雙色同步顯示
+- **🧹 免 API Key 智慧整理**：一鍵先掃描預覽 Gmail 原生過期促銷、社交、驗證碼與舊已讀通知信數量，勾選後批次「標已讀並封存」（絕不刪信）並自動同步新帳單到 Google 日曆
 - **🪟 Chrome 一鍵彈出浮動視窗（Popup 模式）**：點工具列圖示直接跳出寬版浮動視窗、不擠壓網頁排版（也可隨時切回側邊欄或彈出獨立視窗）
 - **📱 Android 原生 App + 桌面小工具（Home Screen Widget）**：App 內建雲端自動更新畫面，桌面小工具採深色圓角卡片設計，直接顯示**今日日期、即時天氣、本週 7 天迷你條、今日／近 7 天可捲動行程與繳費／Tasks 清單**，並附「`+` 快速新增」與「`↻` 立即刷新」按鈕
 - **⚡ 秒開體驗 + 背景靜默同步**（本機多月快取與天氣快取，開啟與切換月份零等待，切回視窗自動背景刷新）
 - **📅 完整 Google 行事曆讀寫**（多日曆顯示/自訂配色、**跨日行程**、**重複行程**、**提醒時間**、單筆編輯/刪除、一鍵開 Google 日曆）
 - **🔗 會議連結一鍵加入 + 鍵盤快捷鍵**（自動辨識 Google Meet / Zoom / Teams / Webex / LINE 會議連結）
-- **💳 三家信箱自動抓繳費日**（支援從 Gmail、Outlook、Yahoo 解析台灣銀行信用卡、水電、電信、稅費帳單截止日與金額並自動寫入日曆）
+- **💳 Gmail 自動抓繳費日**（自動解析台灣銀行信用卡、水電、電信、稅費帳單截止日與金額並自動寫入日曆）
 - **✅ Google Tasks 雙向同步** + **🌤️ 即時天氣預報** + **🟡 台灣國定假日／專屬假期管理**
 
 ---
@@ -21,10 +21,9 @@ smart-calendar-extension/
 ├── shell-extension/    # 【推薦】Chrome 自動更新版外殼（點擊直接彈出 Popup，自動同步 GitHub Pages）
 ├── docs/               # GitHub Pages 線上發佈目錄（Chrome 與 Android App 共用自動更新來源）
 ├── extension/          # 獨立離線版 Chrome 擴充功能（主來源：sidepanel.* + mail.js）
-├── mail-proxy/         # 輕量級 Yahoo Mail IMAP/SMTP 代理（約 25–40 MB RAM，支援本機或免費雲端部署）
 ├── android/            # 原生 Android App + 桌面小工具原始碼與一鍵編譯腳本 (build-apk.sh)
 ├── gas/
-│   └── Code.gs         # Google Apps Script 後端程式（v2.1.0：日曆 + Tasks + Gmail + 規則整理 + Gemini AI）
+│   └── Code.gs         # Google Apps Script 後端程式（v2.3.0：日曆 + Tasks + Gmail 原生收信與智慧整理）
 ├── scripts/
 │   └── sync-docs.mjs   # 一鍵同步 extension/ → docs/ 並驗證所有 JS/GAS 語法
 └── README.md

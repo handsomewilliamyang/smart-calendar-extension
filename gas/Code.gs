@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '2.2.0';
+const API_VERSION = '2.3.0';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -33,16 +33,7 @@ const CONFIG = {
   BILL_TITLE_PREFIX: '💳 [繳費] ',
 
   // 最多保留多少筆已處理信件 ID（避免重複建立）
-  MAX_STORED_MSG_IDS: 400,
-
-  // 自動整理建立的 Gmail 標籤前綴
-  MAIL_LABEL_PREFIX: 'SmartMail/',
-
-  // 選填：也可直接填在 Chrome 擴充功能設定內，或填在此處作為後端預設 Gemini API Key
-  GEMINI_API_KEY: '',
-
-  // 預設使用的 Gemini 模型
-  GEMINI_MODEL: 'gemini-2.5-flash'
+  MAX_STORED_MSG_IDS: 400
 };
 
 // 常見台灣銀行、電信、公用事業與稅費關鍵字對照
@@ -159,6 +150,15 @@ function doGet(e) {
       });
     }
 
+    if (action === 'previewSmartClean') {
+      const preview = previewGmailSmartClean_();
+      return jsonResponse_({
+        ok: true,
+        apiVersion: API_VERSION,
+        preview: preview
+      });
+    }
+
     throw new Error('未知的 GET action: ' + action);
   } catch (err) {
     return jsonResponse_({ ok: false, error: err.message || String(err) });
@@ -228,24 +228,9 @@ function doPost(e) {
       return jsonResponse_({ ok: true, ...res });
     }
 
-    if (action === 'organizeMail') {
-      const res = organizeGmailInbox_(body.options || {});
+    if (action === 'runSmartClean') {
+      const res = runGmailSmartClean_(body.options || {});
       return jsonResponse_({ ok: true, ...res });
-    }
-
-    if (action === 'importExternalBill') {
-      const res = importExternalBillToCalendar_(body);
-      return jsonResponse_({ ok: true, ...res });
-    }
-
-    if (action === 'aiAnalyzeMail') {
-      const res = aiAnalyzeMailWithGemini_(body);
-      return jsonResponse_({ ok: true, analysis: res });
-    }
-
-    if (action === 'aiDraftReply') {
-      const res = aiDraftReplyWithGemini_(body);
-      return jsonResponse_({ ok: true, draft: res });
     }
 
     throw new Error('未知的 POST action: ' + action);
@@ -1229,18 +1214,8 @@ function detectIssuer_(subject, from, body) {
 }
 
 /* ============================================================================
- * 統一郵件中心：Gmail 讀寫、規則自動整理、外部帳單入曆 & Gemini AI 智慧助理 (v2.1.0)
+ * Gmail 原生收件匣與智慧整理（v2.3.0 — 零 API Key，完全走 Gmail 原生分類與標籤）
  * ========================================================================== */
-
-const MAIL_CATEGORY_LABELS = {
-  bill: '帳單繳費',
-  order: '物流訂單',
-  otp: '驗證碼',
-  work: '工作重要',
-  promo: '廣告促銷',
-  social: '社群通知',
-  general: '一般'
-};
 
 function parseFromHeader_(rawFrom) {
   const s = String(rawFrom || '').trim();
@@ -1251,65 +1226,6 @@ function parseFromHeader_(rawFrom) {
     return { name: name || email, email: email };
   }
   return { name: s || '(未知寄件者)', email: s };
-}
-
-function classifyEmailByRules_(subject, from, snippet, customRules) {
-  const subj = String(subject || '');
-  const sender = String(from || '');
-  const body = String(snippet || '');
-  const combined = subj + '\n' + sender + '\n' + body;
-  const lower = combined.toLowerCase();
-
-  // 1. 優先套用使用者自訂規則
-  if (Array.isArray(customRules)) {
-    for (var i = 0; i < customRules.length; i++) {
-      var r = customRules[i];
-      if (!r || !r.keyword) continue;
-      var kw = String(r.keyword).trim().toLowerCase();
-      if (!kw) continue;
-      var targetText = r.field === 'from' ? sender.toLowerCase()
-        : (r.field === 'subject' ? subj.toLowerCase() : lower);
-      if (targetText.indexOf(kw) !== -1) {
-        return {
-          category: r.category || 'general',
-          priority: r.priority || (r.category === 'work' || r.category === 'bill' ? 'high' : 'normal'),
-          matchedRule: r
-        };
-      }
-    }
-  }
-
-  // 2. 驗證碼 / 安全登入通知
-  if (/驗證碼|動態密碼|一次性密碼|verification code|security code|one-time password|\botp\b|登入通知|sign-?in alert|2fa|two-factor/i.test(combined)) {
-    return { category: 'otp', priority: 'low', matchedRule: null };
-  }
-
-  // 3. 帳單與繳費
-  if (/繳費截止|繳款截止|繳費期限|應繳總金額|本期應繳|信用卡帳單|電子帳單|電費帳單|水費帳單|電信帳單|帳單通知|自動扣款|payment due|billing statement|invoice/i.test(combined)) {
-    return { category: 'bill', priority: 'high', matchedRule: null };
-  }
-
-  // 4. 網購物流 / 訂單 / 取貨
-  if (/已出貨|到店通知|取貨通知|包裹|宅配|黑貓|物流|訂單確認|訂單成立|蝦皮|shopee|momo購物|pchome|博客來|amazon|uber\s*eats|foodpanda|shipped|delivery|tracking/i.test(combined)) {
-    return { category: 'order', priority: 'normal', matchedRule: null };
-  }
-
-  // 5. 工作 / 會議 / 急件
-  if (/急件|緊急|urgent|action required|會議邀請|邀請函|calendar|google meet|zoom|teams|github|pull request|issue|jira|slack|notion|面試|錄取|合約|報價單|請款/i.test(combined)) {
-    return { category: 'work', priority: 'high', matchedRule: null };
-  }
-
-  // 6. 廣告促銷 / 電子報
-  if (/取消訂閱|退訂|unsubscribe|電子報|newsletter|限時優惠|折扣碼|特賣|促銷|滿額贈|領券|週年慶|雙11|雙12|promo|deal|sale|off\b|marketing|edm/i.test(combined)) {
-    return { category: 'promo', priority: 'low', matchedRule: null };
-  }
-
-  // 7. 社群與系統通知
-  if (/facebook|instagram|youtube|twitter|x\.com|linkedin|threads|discord|reddit|line|通知|mentioned you|commented|訂閱頻道/i.test(combined)) {
-    return { category: 'social', priority: 'low', matchedRule: null };
-  }
-
-  return { category: 'general', priority: 'normal', matchedRule: null };
 }
 
 function getGmailList_(limit, folder, q) {
@@ -1555,259 +1471,77 @@ function sendGmailMessage_(body) {
 }
 
 /**
- * 自動整理 Gmail 收件匣（規則分類、自動套標籤、過期驗證碼/促銷歸檔、帳單入曆）
+ * 智慧整理預覽（完全走 Gmail 原生分類與語法，零 API Key、先掃描不改動任何信件）
  */
-function organizeGmailInbox_(options) {
-  const opts = options || {};
-  const applyLabels = opts.applyLabels !== false;
-  const archiveOldOtpDays = opts.archiveOldOtpDays !== undefined ? Number(opts.archiveOldOtpDays) : 3;
-  const archiveOldPromoDays = opts.archiveOldPromoDays !== undefined ? Number(opts.archiveOldPromoDays) : 7;
-  const scanBills = opts.scanBills !== false;
-  const customRules = Array.isArray(opts.customRules) ? opts.customRules : [];
+const SMART_CLEAN_QUERIES = {
+  promotions: "in:inbox category:promotions older_than:7d -is:starred",
+  social: "in:inbox category:social older_than:7d -is:starred",
+  otp: "in:inbox older_than:3d -is:starred (驗證碼 OR 動態密碼 OR 一次性密碼 OR \"verification code\" OR \"security code\" OR \"one-time password\" OR \"登入通知\")",
+  readUpdates: "in:inbox category:updates older_than:14d is:read -is:starred"
+};
 
-  const threads = GmailApp.search('in:inbox', 0, 60);
-  const nowMs = Date.now();
-  const stats = {
-    processed: 0,
-    labeled: 0,
-    archivedOtp: 0,
-    archivedPromo: 0,
-    customActioned: 0,
-    billsAdded: 0,
-    categories: {}
-  };
-
-  const labelCache = {};
-  function ensureLabel(catKey) {
-    const zh = MAIL_CATEGORY_LABELS[catKey] || catKey;
-    const fullName = CONFIG.MAIL_LABEL_PREFIX + zh;
-    if (!labelCache[fullName]) {
-      labelCache[fullName] = getOrCreateGmailLabel_(fullName);
-    }
-    return labelCache[fullName];
-  }
-
-  threads.forEach(function (thread) {
-    const msgs = thread.getMessages();
-    if (!msgs.length) return;
-    const latest = msgs[msgs.length - 1];
-    const subject = latest.getSubject() || '';
-    const from = latest.getFrom() || '';
-    const snippet = (latest.getPlainBody() || '').slice(0, 600);
-    const ageDays = (nowMs - latest.getDate().getTime()) / (1000 * 60 * 60 * 24);
-    const cls = classifyEmailByRules_(subject, from, snippet, customRules);
-
-    stats.processed++;
-    stats.categories[cls.category] = (stats.categories[cls.category] || 0) + 1;
-
-    if (applyLabels && cls.category && cls.category !== 'general') {
-      try {
-        thread.addLabel(ensureLabel(cls.category));
-        stats.labeled++;
-      } catch (e) {}
-    }
-
-    // 套用自訂規則動作
-    if (cls.matchedRule) {
-      var acted = false;
-      if (cls.matchedRule.markRead) { thread.markRead(); acted = true; }
-      if (cls.matchedRule.star) { latest.star(); acted = true; }
-      if (cls.matchedRule.archive) { thread.moveToArchive(); acted = true; }
-      if (acted) stats.customActioned++;
-      return;
-    }
-
-    // 過期驗證碼自動標已讀並歸檔
-    if (cls.category === 'otp' && archiveOldOtpDays > 0 && ageDays >= archiveOldOtpDays) {
-      thread.markRead();
-      thread.moveToArchive();
-      stats.archivedOtp++;
-      return;
-    }
-
-    // 過期促銷廣告自動標已讀並歸檔（已加星號者保留）
-    if (cls.category === 'promo' && archiveOldPromoDays > 0 && ageDays >= archiveOldPromoDays && !thread.hasStarredMessages()) {
-      thread.markRead();
-      thread.moveToArchive();
-      stats.archivedPromo++;
-    }
+function previewGmailSmartClean_() {
+  const result = {};
+  Object.keys(SMART_CLEAN_QUERIES).forEach(function (key) {
+    const threads = GmailApp.search(SMART_CLEAN_QUERIES[key], 0, 100);
+    const samples = threads.slice(0, 3).map(function (th) {
+      return th.getFirstMessageSubject() || "(無主旨)";
+    });
+    result[key] = {
+      count: threads.length,
+      capped: threads.length >= 100,
+      samples: samples
+    };
   });
-
-  if (scanBills) {
-    try {
-      const billRes = scanGmailBillsAndAddToCalendar();
-      stats.billsAdded = billRes.addedCount || 0;
-    } catch (e) {}
-  }
-
-  return stats;
+  return result;
 }
 
 /**
- * 接收來自 Outlook / Yahoo 的帳單信件，解析截止日與金額並自動寫入 Google Calendar（含防重複）
+ * 執行智慧整理：僅將勾選的雜信「標為已讀並封存」（絕不刪除，隨時可在所有郵件找回）＋掃描帳單入曆
  */
-function importExternalBillToCalendar_(body) {
-  const provider = String(body.provider || 'external');
-  const rawId = String(body.messageId || '').trim();
-  const subject = String(body.subject || '');
-  const from = String(body.from || '');
-  const textBody = String(body.body || '').slice(0, 12000);
-  const msgDate = body.date ? new Date(body.date) : new Date();
-  const webUrl = String(body.webUrl || '');
-
-  const parsed = extractBillInfo_(subject + '\n' + textBody, subject, from, msgDate);
-  if (!parsed || !parsed.dueDateKey) {
-    return { added: false, reason: '未偵測到明確繳費截止日' };
-  }
-
-  const dedupeId = provider + '_' + rawId;
-  const props = PropertiesService.getScriptProperties();
-  const processedMap = loadProcessedIds_(props);
-  if (processedMap[dedupeId]) {
-    return { added: false, skipped: true, reason: '此帳單已建立過提醒' };
-  }
-
-  const billCal = getTargetBillCalendar_();
-  const dueDateObj = parseLocalDate_(parsed.dueDateKey);
-  const dayEvents = billCal.getEventsForDay(dueDateObj);
-  const alreadyExists = dayEvents.some(function (ev) {
-    return (ev.getDescription() || '').indexOf('[bill-msg-id:' + dedupeId + ']') !== -1;
-  });
-  if (alreadyExists) {
-    processedMap[dedupeId] = Date.now();
-    saveProcessedIds_(props, processedMap);
-    return { added: false, skipped: true, reason: '日曆已有相同帳單事件' };
-  }
-
-  const amountSuffix = parsed.amount ? (' NT$' + parsed.amount) : '';
-  const eventTitle = CONFIG.BILL_TITLE_PREFIX + parsed.issuer + amountSuffix;
-  const descriptionLines = [
-    '📧 來源信箱：' + provider.toUpperCase(),
-    '📝 來源主旨：' + subject,
-    '🏦 寄件單位：' + from,
-    parsed.amount ? ('💰 應繳金額：NT$' + parsed.amount) : null,
-    '📅 繳費截止：' + parsed.dueDateKey,
-    webUrl ? ('🔗 開啟原信：' + webUrl) : null,
-    '',
-    '[bill-msg-id:' + dedupeId + ']'
-  ].filter(Boolean).join('\n');
-
-  const ev = billCal.createAllDayEvent(eventTitle, dueDateObj, {
-    description: descriptionLines
-  });
-  ev.setColor(CalendarApp.EventColor.RED);
-  ev.addPopupReminder(15 * 60);
-
-  processedMap[dedupeId] = Date.now();
-  saveProcessedIds_(props, processedMap);
-
-  return {
-    added: true,
-    bill: {
-      title: eventTitle,
-      dueDate: parsed.dueDateKey,
-      amount: parsed.amount,
-      issuer: parsed.issuer
-    }
+function runGmailSmartClean_(options) {
+  const opts = options || {};
+  const stats = {
+    promotions: 0,
+    social: 0,
+    otp: 0,
+    readUpdates: 0,
+    totalArchived: 0,
+    billsAdded: 0
   };
-}
 
-function getGeminiApiKey_(passedKey) {
-  const k = String(passedKey || '').trim();
-  if (k) return k;
-  if (CONFIG.GEMINI_API_KEY && CONFIG.GEMINI_API_KEY.trim()) return CONFIG.GEMINI_API_KEY.trim();
-  const propKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
-  if (propKey && propKey.trim()) return propKey.trim();
-  throw new Error('尚未設定 Gemini API Key（請在擴充功能「設定 → 郵件與 AI」填入）');
-}
-
-function callGeminiJson_(apiKey, model, prompt) {
-  const useModel = String(model || CONFIG.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-    encodeURIComponent(useModel) + ':generateContent?key=' + encodeURIComponent(apiKey);
-
-  const resp = UrlFetchApp.fetch(endpoint, {
-    method: 'post',
-    contentType: 'application/json',
-    muteHttpExceptions: true,
-    payload: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json'
-      }
-    })
-  });
-
-  const code = resp.getResponseCode();
-  const rawText = resp.getContentText();
-  if (code < 200 || code >= 300) {
-    throw new Error('Gemini API 錯誤 (HTTP ' + code + ')：' + rawText.slice(0, 200));
+  function archiveByKey(key) {
+    const threads = GmailApp.search(SMART_CLEAN_QUERIES[key], 0, 100);
+    if (threads.length === 0) return 0;
+    GmailApp.markThreadsRead(threads);
+    GmailApp.moveThreadsToArchive(threads);
+    return threads.length;
   }
-  const parsed = JSON.parse(rawText);
-  const text = parsed && parsed.candidates && parsed.candidates[0] &&
-    parsed.candidates[0].content && parsed.candidates[0].content.parts &&
-    parsed.candidates[0].content.parts[0] && parsed.candidates[0].content.parts[0].text;
-  if (!text) {
-    throw new Error('Gemini 未回傳有效結果');
+
+  if (opts.cleanPromotions) {
+    stats.promotions = archiveByKey("promotions");
+    stats.totalArchived += stats.promotions;
   }
-  return JSON.parse(text);
-}
+  if (opts.cleanSocial) {
+    stats.social = archiveByKey("social");
+    stats.totalArchived += stats.social;
+  }
+  if (opts.cleanOtp) {
+    stats.otp = archiveByKey("otp");
+    stats.totalArchived += stats.otp;
+  }
+  if (opts.cleanReadUpdates) {
+    stats.readUpdates = archiveByKey("readUpdates");
+    stats.totalArchived += stats.readUpdates;
+  }
+  if (opts.syncBills) {
+    try {
+      const billRes = scanGmailBillsAndAddToCalendar();
+      stats.billsAdded = billRes.addedCount || 0;
+    } catch (err) {}
+  }
 
-function aiAnalyzeMailWithGemini_(body) {
-  const apiKey = getGeminiApiKey_(body.apiKey);
-  const tz = Session.getScriptTimeZone();
-  const todayStr = formatDateKey_(new Date(), tz);
-  const subject = String(body.subject || '');
-  const from = String(body.from || '');
-  const date = String(body.date || '');
-  const content = String(body.body || '').slice(0, 8000);
-
-  const prompt = [
-    '你是一位專業的個人信件與日程秘書。請以繁體中文分析以下電子郵件，並只輸出合法的 JSON 物件（不要任何 markdown 圍欄）。',
-    '今天日期：' + todayStr + '（時區：' + tz + '）',
-    'JSON 格式必須精確符合：',
-    '{',
-    '  "summary": "一句話精簡重點摘要（35字內）",',
-    '  "priority": "high" | "normal" | "low",',
-    '  "category": "bill" | "order" | "otp" | "work" | "promo" | "social" | "general",',
-    '  "actionNeeded": true | false,',
-    '  "suggestedEvent": null 或 { "title": "行程標題", "date": "YYYY-MM-DD", "startTime": "HH:MM 或空字串", "endTime": "HH:MM 或空字串", "location": "地點或連結" },',
-    '  "suggestedTask": null 或 { "title": "待辦事項標題", "dueDate": "YYYY-MM-DD 或空字串", "notes": "備註" },',
-    '  "quickReplies": ["簡短回覆選項1", "簡短回覆選項2"]',
-    '}',
-    '',
-    '寄件者：' + from,
-    '時間：' + date,
-    '主旨：' + subject,
-    '內文：',
-    content
-  ].join('\n');
-
-  return callGeminiJson_(apiKey, body.model, prompt);
-}
-
-function aiDraftReplyWithGemini_(body) {
-  const apiKey = getGeminiApiKey_(body.apiKey);
-  const subject = String(body.subject || '');
-  const from = String(body.from || '');
-  const content = String(body.body || '').slice(0, 6000);
-  const tone = String(body.tone || '禮貌簡潔');
-  const instruction = String(body.instruction || '請幫我擬一封自然得體的回覆信');
-
-  const prompt = [
-    '請以繁體中文（若原信為英文則用英文）幫使用者撰寫一封電子郵件回覆草稿，只輸出 JSON：{"replyText": "完整回覆內容（不含主旨）"}',
-    '語氣要求：' + tone,
-    '使用者指示：' + instruction,
-    '',
-    '原寄件者：' + from,
-    '原主旨：' + subject,
-    '原信內文：',
-    content
-  ].join('\n');
-
-  const res = callGeminiJson_(apiKey, body.model, prompt);
-  return String(res.replyText || '').trim();
+  return stats;
 }
 
 /* ============================================================================
@@ -1820,48 +1554,51 @@ function aiDraftReplyWithGemini_(body) {
 function setupDailyTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function (t) {
-    if (t.getHandlerFunction() === 'scanGmailBillsAndAddToCalendar') {
+    if (t.getHandlerFunction() === "scanGmailBillsAndAddToCalendar") {
       ScriptApp.deleteTrigger(t);
     }
   });
 
-  ScriptApp.newTrigger('scanGmailBillsAndAddToCalendar')
+  ScriptApp.newTrigger("scanGmailBillsAndAddToCalendar")
     .timeBased()
     .everyDays(1)
     .atHour(7)
     .nearMinute(30)
     .create();
 
-  Logger.log('✅ 已設定每日 07:30 自動掃描 Gmail 帳單並寫入日曆！');
+  Logger.log("✅ 已設定每日 07:30 自動掃描 Gmail 帳單並寫入日曆！");
 }
 
 /**
- * 設定每 6 小時自動整理 Gmail 收件匣（分類貼標籤、歸檔過期驗證碼與促銷、掃描帳單）
+ * 選配：設定每天早上 07:45 自動依 Gmail 原生分類清理過期促銷／社交／驗證碼並掃描帳單
  */
 function setupMailAutoOrganizeTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function (t) {
-    if (t.getHandlerFunction() === 'runScheduledMailOrganize') {
+    if (t.getHandlerFunction() === "runScheduledMailOrganize") {
       ScriptApp.deleteTrigger(t);
     }
   });
 
-  ScriptApp.newTrigger('runScheduledMailOrganize')
+  ScriptApp.newTrigger("runScheduledMailOrganize")
     .timeBased()
-    .everyHours(6)
+    .everyDays(1)
+    .atHour(7)
+    .nearMinute(45)
     .create();
 
-  Logger.log('✅ 已設定每 6 小時自動整理 Gmail 收件匣！');
+  Logger.log("✅ 已設定每日 07:45 自動智慧整理 Gmail 收件匣！");
 }
 
 function runScheduledMailOrganize() {
-  const res = organizeGmailInbox_({
-    applyLabels: true,
-    archiveOldOtpDays: 3,
-    archiveOldPromoDays: 7,
-    scanBills: true
+  const res = runGmailSmartClean_({
+    cleanPromotions: true,
+    cleanSocial: true,
+    cleanOtp: true,
+    cleanReadUpdates: false,
+    syncBills: true
   });
-  Logger.log('📬 自動整理完成：' + JSON.stringify(res));
+  Logger.log("🧹 每日智慧整理完成：" + JSON.stringify(res));
 }
 
 /**

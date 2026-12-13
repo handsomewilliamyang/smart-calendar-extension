@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Calendar 智慧月曆 & 整合收件匣</title>
-  <meta name="description" content="整合 Google 行事曆、Gmail／Outlook／Yahoo 統一收件匣與 AI 自動整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
-  <link rel="stylesheet" href="sidepanel.css?v=2.2.0" />
+  <title>Smart Calendar 智慧月曆 & Gmail 收件匣</title>
+  <meta name="description" content="整合 Google 行事曆、Gmail 收件匣與智慧整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
+  <link rel="stylesheet" href="sidepanel.css?v=2.3.0" />
 </head>
 <body>
   <div id="app" class="app-shell" data-view="calendar">
@@ -17,7 +17,7 @@
             <button type="button" id="viewTabCalendar" class="app-view-btn active" data-app-view="calendar" role="tab" aria-selected="true" title="月曆與待辦 (Alt+1)">
               <span>📅</span><span class="app-view-label">日曆</span>
             </button>
-            <button type="button" id="viewTabMail" class="app-view-btn" data-app-view="mail" role="tab" aria-selected="false" title="統一收件匣 Gmail / Outlook / Yahoo (Alt+2)">
+            <button type="button" id="viewTabMail" class="app-view-btn" data-app-view="mail" role="tab" aria-selected="false" title="Gmail 收件匣與智慧整理 (Alt+2)">
               <span>📬</span><span class="app-view-label">郵件</span>
               <span id="mailNavUnreadBadge" class="mail-nav-badge hidden">0</span>
             </button>
@@ -119,7 +119,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.2.0</strong>，更新部署後可啟用 Gmail 原生分類／標籤收發信與 AI 摘要</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.3.0</strong>，更新部署後可啟用 Gmail 原生收信與一鍵智慧整理</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -234,30 +234,20 @@
     </main>
     </div>
 
-    <!-- 統一郵件中心（Checker Plus 風格：單欄大卡片列表 → 點入整頁看完整信件，完全走 Gmail 原生規則） -->
-    <section id="mailWorkspace" class="mail-workspace hidden" aria-label="統一收件匣">
-      <!-- 帳號與信箱切換標題列（類似 Checker Plus 頂部白色帳號條） -->
+    <!-- 統一 Gmail 郵件中心（Checker Plus 風格：純 Gmail 原生分類與標籤＋免 Key 智慧整理） -->
+    <section id="mailWorkspace" class="mail-workspace hidden" aria-label="Gmail 收件匣">
+      <!-- 頂部帳號標題列（完全仿 Checker Plus：左側帳號與未讀數，右側快捷工具） -->
       <div class="mail-account-bar">
         <div class="mail-account-left">
-          <div class="mail-provider-tabs" role="tablist" aria-label="信箱來源切換">
-            <button type="button" class="mail-provider-btn active" data-mail-provider="all" role="tab" aria-selected="true">
-              全部 <span id="mailCountAll" class="mail-pill-count">0</span>
-            </button>
-            <button type="button" class="mail-provider-btn" data-mail-provider="gmail" role="tab" aria-selected="false">
-              <i class="provider-dot dot-gmail"></i>Gmail <span id="mailCountGmail" class="mail-pill-count">0</span>
-            </button>
-            <button type="button" class="mail-provider-btn" data-mail-provider="outlook" role="tab" aria-selected="false">
-              <i class="provider-dot dot-outlook"></i>Outlook <span id="mailCountOutlook" class="mail-pill-count">0</span>
-            </button>
-            <button type="button" class="mail-provider-btn" data-mail-provider="yahoo" role="tab" aria-selected="false">
-              <i class="provider-dot dot-yahoo"></i>Yahoo <span id="mailCountYahoo" class="mail-pill-count">0</span>
-            </button>
-          </div>
-          <div id="mailAccountLabel" class="mail-account-email">收件匣</div>
+          <span class="mail-gmail-icon" aria-hidden="true">M</span>
+          <div id="mailAccountLabel" class="mail-account-email">Gmail 收件匣</div>
         </div>
 
         <div class="mail-account-actions">
-          <button type="button" id="mailMarkAllReadBtn" class="icon-btn" title="將目前收件匣未讀信全部標為已讀" aria-label="全部標為已讀">
+          <button type="button" id="mailSmartCleanBtn" class="mail-clean-pill-btn" title="依 Gmail 原生分類掃描並一鍵整理雜信（先預覽再封存，不刪信）">
+            🧹 整理
+          </button>
+          <button type="button" id="mailMarkAllReadBtn" class="icon-btn" title="將收件匣未讀信全部標為已讀" aria-label="全部標為已讀">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <rect x="2.5" y="4.5" width="15" height="11" rx="2"/>
               <path d="M3.5 6l6.5 4.6L16.5 6"/>
@@ -268,13 +258,13 @@
               <path d="M13.8 3.6a2 2 0 0 1 2.8 2.8L7.4 15.6 3.5 16.5l.9-3.9 9.4-9Z"/>
             </svg>
           </button>
-          <button type="button" id="mailToggleSearchBtn" class="icon-btn" title="搜尋信件" aria-label="搜尋信件">
+          <button type="button" id="mailToggleSearchBtn" class="icon-btn" title="搜尋 Gmail 信件" aria-label="搜尋信件">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="9" cy="9" r="5.5"/>
               <path d="M13.2 13.2 17 17"/>
             </svg>
           </button>
-          <button type="button" id="mailSyncBtn" class="icon-btn" title="重新同步信箱" aria-label="同步郵件">
+          <button type="button" id="mailSyncBtn" class="icon-btn" title="重新同步 Gmail" aria-label="同步郵件">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
               <path d="M16.5 3.5v3.5H13"/>
@@ -294,7 +284,7 @@
         </div>
       </div>
 
-      <!-- Gmail 原生分類與使用者自有標籤列（走 Gmail 本身規則） -->
+      <!-- Gmail 原生分類與使用者自有標籤列 -->
       <div class="mail-folder-bar">
         <div class="mail-category-strip" role="tablist" aria-label="Gmail 原生分類與標籤">
           <button type="button" class="mail-cat-chip active" data-mail-folder="inbox">收件匣</button>
@@ -326,13 +316,12 @@
       <!-- 郵件連線/示範狀態條 -->
       <div id="mailStatusBanner" class="mail-status-banner hidden">
         <span id="mailStatusBannerText"></span>
-        <button type="button" id="openMailSettingsBannerBtn" class="demo-link-btn">設定信箱 →</button>
+        <button type="button" id="openMailSettingsBannerBtn" class="demo-link-btn">設定 Gmail →</button>
       </div>
 
       <!-- 視圖 1：Checker Plus 風格單欄大卡片列表（100% 滿寬） -->
       <div id="mailListView" class="mail-list-view" aria-label="信件列表">
         <div id="mailListContainer" class="mail-cards-scroll"></div>
-        <!-- 右下角懸浮寫信按鈕 (+) -->
         <button type="button" id="mailFabComposeBtn" class="mail-fab-btn" title="撰寫新信" aria-label="撰寫新信">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
@@ -355,11 +344,10 @@
             <select id="mailLabelSelect" class="mail-label-select hidden" aria-label="套用 Gmail 標籤" title="套用 Gmail 原生標籤">
               <option value="">🏷️ 標籤…</option>
             </select>
-            <button type="button" id="mailActReplyBtn" class="mail-mini-btn" title="回覆此信">↩ 回覆</button>
-            <button type="button" id="mailActAiBtn" class="mail-mini-btn accent" title="用 Gemini AI 摘要並擷取行程/待辦">✨ AI 摘要</button>
+            <button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆此信">↩ 回覆</button>
             <button type="button" id="mailActToEventBtn" class="mail-mini-btn" title="轉成 Google 日曆行程">📅 轉行程</button>
             <button type="button" id="mailActToTaskBtn" class="mail-mini-btn" title="轉成 Google Tasks 待辦">✅ 轉待辦</button>
-            <a id="mailActOpenWebBtn" class="mail-mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="在原網頁信箱開啟">↗</a>
+            <a id="mailActOpenWebBtn" class="mail-mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="在 Gmail 網頁版開啟">↗</a>
           </div>
         </div>
 
@@ -386,17 +374,6 @@
               <div id="mailDetailAttachments" class="mail-attachments hidden"></div>
             </div>
 
-            <!-- Gemini AI 智慧摘要卡片（按 ✨ AI 摘要時展開） -->
-            <div id="mailAiCard" class="mail-ai-card hidden">
-              <div class="mail-ai-card-head">
-                <span>✨ Gemini AI 智慧解析</span>
-                <span id="mailAiPriorityLabel" class="mail-ai-prio"></span>
-              </div>
-              <p id="mailAiSummaryText" class="mail-ai-summary"></p>
-              <div id="mailAiSuggestions" class="mail-ai-suggestions"></div>
-              <div id="mailAiQuickReplies" class="mail-ai-quick-replies"></div>
-            </div>
-
             <!-- 內文格式切換 -->
             <div class="mail-body-mode-bar">
               <span id="mailBodyLoadingHint" class="mail-body-hint"></span>
@@ -416,17 +393,8 @@
             <div id="mailReplyBox" class="mail-reply-box hidden">
               <div class="mail-reply-head">
                 <span id="mailReplyTargetLabel">回覆給：</span>
-                <div class="mail-reply-ai-controls">
-                  <select id="mailReplyToneSelect" class="mail-tone-select" aria-label="AI 回覆語氣">
-                    <option value="禮貌簡潔">禮貌簡潔</option>
-                    <option value="正式商務">正式商務</option>
-                    <option value="親切輕鬆">親切輕鬆</option>
-                    <option value="委婉婉拒">委婉婉拒</option>
-                  </select>
-                  <button type="button" id="mailAiDraftBtn" class="mail-mini-btn accent">✨ AI 擬稿</button>
-                </div>
               </div>
-              <textarea id="mailReplyTextarea" rows="4" placeholder="輸入回覆內容，或點上方「✨ AI 擬稿」自動產生草稿…"></textarea>
+              <textarea id="mailReplyTextarea" rows="4" placeholder="輸入回覆內容…"></textarea>
               <div class="mail-reply-footer">
                 <button type="button" id="mailReplyCancelBtn" class="secondary-btn">取消</button>
                 <button type="button" id="mailReplySendBtn" class="primary-btn">傳送回覆</button>
@@ -437,24 +405,94 @@
       </div>
     </section>
 
-    <!-- 撰寫新信彈窗 -->
+    <!-- 智慧整理 Gmail 收件匣預覽彈窗（先掃描數量，勾選後才標已讀並封存，絕不刪信） -->
+    <div id="mailCleanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailCleanTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="mailCleanTitle" class="modal-title">🧹 智慧整理 Gmail 收件匣</h3>
+          <button id="closeCleanModalBtn" class="icon-btn" type="button" aria-label="關閉">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
+        <div class="modal-form">
+          <p id="mailCleanScanHint" class="helper-text">正在依 Gmail 原生分類掃描可整理的雜信…</p>
+
+          <div class="mail-clean-checklist">
+            <label class="mail-clean-row">
+              <input id="cleanOptPromotions" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>📢 過期促銷信件（Gmail 原生促銷，超過 7 天且未加星號）</span>
+                  <span id="cleanCountPromotions" class="mail-clean-badge">--</span>
+                </div>
+                <div id="cleanSamplesPromotions" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
+            <label class="mail-clean-row">
+              <input id="cleanOptSocial" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>🔔 過期社交通知（Gmail 原生社交，超過 7 天且未加星號）</span>
+                  <span id="cleanCountSocial" class="mail-clean-badge">--</span>
+                </div>
+                <div id="cleanSamplesSocial" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
+            <label class="mail-clean-row">
+              <input id="cleanOptOtp" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>🔐 過期驗證碼／安全登入通知（超過 3 天且未加星號）</span>
+                  <span id="cleanCountOtp" class="mail-clean-badge">--</span>
+                </div>
+                <div id="cleanSamplesOtp" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
+            <label class="mail-clean-row">
+              <input id="cleanOptReadUpdates" type="checkbox" />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>📰 舊已讀通知信（Gmail 最新資訊，超過 14 天且已讀未加星號）</span>
+                  <span id="cleanCountReadUpdates" class="mail-clean-badge">--</span>
+                </div>
+                <div id="cleanSamplesReadUpdates" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
+            <label class="mail-clean-row">
+              <input id="cleanOptBills" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>💳 順便掃描新帳單並寫入 Google 日曆</span>
+                  <span class="mail-clean-badge">自動防重複</span>
+                </div>
+              </div>
+            </label>
+          </div>
+
+          <p class="helper-text">🛡️ 所有清理項目皆採「<strong>標為已讀並封存</strong>」，絕不刪除信件，隨時可在 Gmail「所有郵件」找回。</p>
+
+          <div class="modal-footer">
+            <button type="button" id="cancelCleanBtn" class="secondary-btn">取消</button>
+            <button type="button" id="runCleanConfirmBtn" class="primary-btn">🧹 立即整理已勾選項目</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 撰寫新信彈窗（純 Gmail） -->
     <div id="mailComposeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailComposeTitle">
       <div class="modal-card">
         <div class="modal-header">
-          <h3 id="mailComposeTitle" class="modal-title">✉️ 撰寫新信</h3>
+          <h3 id="mailComposeTitle" class="modal-title">✉️ 撰寫 Gmail 新信</h3>
           <button id="closeComposeModalBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
         </div>
         <form id="mailComposeForm" class="modal-form">
-          <div class="field">
-            <label for="composeProviderSelect">寄件信箱</label>
-            <select id="composeProviderSelect">
-              <option value="gmail">Gmail（透過 GAS）</option>
-              <option value="outlook">Outlook（Microsoft Graph）</option>
-              <option value="yahoo">Yahoo Mail（SMTP 代理）</option>
-            </select>
-          </div>
           <div class="field-row">
             <div class="field">
               <label for="composeToInput">收件人 (To)</label>
@@ -698,7 +736,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.2.0</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.3.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -707,7 +745,7 @@
         <div class="settings-tab-bar" role="tablist" aria-label="設定分類">
           <button type="button" class="settings-tab-btn active" data-settings-tab="appearance" role="tab" aria-selected="true">🎨 外觀</button>
           <button type="button" class="settings-tab-btn" data-settings-tab="account" role="tab" aria-selected="false">🔗 日曆</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="mail" role="tab" aria-selected="false">📬 郵件AI</button>
+          <button type="button" class="settings-tab-btn" data-settings-tab="mail" role="tab" aria-selected="false">📬 郵件</button>
           <button type="button" class="settings-tab-btn" data-settings-tab="weather" role="tab" aria-selected="false">🌤️ 天氣</button>
           <button type="button" class="settings-tab-btn" data-settings-tab="holidays" role="tab" aria-selected="false">🏮 假期</button>
         </div>
@@ -962,12 +1000,12 @@
             </div>
           </div>
 
-          <!-- 分頁 5：郵件整合（Gmail / Outlook / Yahoo，完全遵循 Gmail 原生規則） -->
+          <!-- 分頁 5：Gmail 郵件與智慧整理設定 -->
           <div class="settings-tab-panel hidden" data-settings-panel="mail">
-            <div class="settings-section-title">1. Gmail（沿用 Google Apps Script，完全走 Gmail 原生規則與標籤）</div>
+            <div class="settings-section-title">Gmail 收件匣（完全走 Gmail 原生分類與篩選規則）</div>
             <label class="inline-check">
               <input id="mailGmailEnabledToggle" type="checkbox" checked />
-              <span>啟用 Gmail 原生收發信（需將 Code.gs 升級至 v2.2.0）</span>
+              <span>啟用 Gmail 原生收發信（沿用「🔗 日曆」分頁的 GAS 連線，免額外登入）</span>
             </label>
             <div class="settings-btn-row">
               <button id="testGmailMailBtn" type="button" class="secondary-btn">🧪 測試 Gmail 收信</button>
@@ -975,84 +1013,23 @@
             </div>
             <p id="mailGmailStatusText" class="helper-text"></p>
             <details class="mail-setup-tip">
-              <summary>如何升級 Google Apps Script 至 v2.2.0（1 分鐘）</summary>
+              <summary>如何升級 Google Apps Script 至 v2.3.0（1 分鐘）</summary>
               <ol>
                 <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
                 <li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
-                <li>信件分類與整理完全沿用你原本在 Gmail 設定的「主要／最新資訊／促銷／社交」與自建標籤、篩選器。</li>
+                <li>若想每天早上自動背景整理 Gmail，可在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
               </ol>
             </details>
 
             <div class="settings-divider"></div>
-            <div class="settings-section-title">2. Outlook / Hotmail（Microsoft Graph OAuth）</div>
-            <div class="field">
-              <label for="outlookClientIdInput">Azure 應用程式 (用戶端) 識別碼 (Client ID)</label>
-              <input id="outlookClientIdInput" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
-            </div>
-            <div class="settings-btn-row">
-              <button id="outlookLoginBtn" type="button" class="secondary-btn">🔑 登入 Outlook</button>
-              <button id="outlookLogoutBtn" type="button" class="text-btn danger-text hidden">登出</button>
-              <button id="copyOutlookRedirectBtn" type="button" class="text-btn">複製 Redirect URI</button>
-            </div>
-            <p id="outlookStatusText" class="helper-text"></p>
-            <details class="mail-setup-tip">
-              <summary>免費註冊 Azure Client ID 步驟（2 分鐘）</summary>
-              <ol>
-                <li>前往 <strong>portal.azure.com</strong> → Microsoft Entra ID →「應用程式註冊」→「新增註冊」。</li>
-                <li>支援的帳戶類型選「任何組織目錄中的帳戶和個人 Microsoft 帳戶」。</li>
-                <li>平台選「單頁應用程式 (SPA)」或「行動與桌面應用程式」，貼上上方「複製 Redirect URI」的網址。</li>
-                <li>將產生的「應用程式 (用戶端) 識別碼」貼回上方即可登入（權限：<code>Mail.ReadWrite</code>、<code>Mail.Send</code>、<code>offline_access</code>）。</li>
-              </ol>
-            </details>
-
-            <div class="settings-divider"></div>
-            <div class="settings-section-title">3. Yahoo Mail（輕量 IMAP/SMTP 代理）</div>
-            <div class="field">
-              <label for="yahooProxyUrlInput">Yahoo 代理網址（本機或免費雲端）</label>
-              <input id="yahooProxyUrlInput" type="url" placeholder="http://127.0.0.1:3847" />
-            </div>
-            <div class="field">
-              <label for="yahooProxyTokenInput">代理安全 Token（與 mail-proxy/.env 一致）</label>
-              <div class="password-wrap">
-                <input id="yahooProxyTokenInput" type="password" placeholder="PROXY_TOKEN" />
-                <button id="toggleYahooTokenVisBtn" type="button" class="text-btn">顯示</button>
-              </div>
-            </div>
-            <div class="settings-btn-row">
-              <button id="testYahooProxyBtn" type="button" class="secondary-btn">測試 Yahoo 代理連線</button>
-            </div>
-            <p id="yahooStatusText" class="helper-text"></p>
-
-            <div class="settings-divider"></div>
-            <div class="settings-section-title">4. Gemini AI 智慧摘要與擬稿（選配）</div>
-            <div class="field">
-              <label for="geminiApiKeyInput">Gemini API Key（Google AI Studio 免費申請）</label>
-              <div class="password-wrap">
-                <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..." />
-                <button id="toggleGeminiKeyVisBtn" type="button" class="text-btn">顯示</button>
-              </div>
-            </div>
-            <div class="field-row">
-              <div class="field">
-                <label for="geminiModelSelect">AI 模型</label>
-                <select id="geminiModelSelect">
-                  <option value="gemini-2.5-flash">gemini-2.5-flash（推薦，速度快）</option>
-                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite（超省額度）</option>
-                </select>
-              </div>
-              <div class="field" style="justify-content:flex-end;">
-                <a class="text-btn" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">免費申請 Gemini Key ↗</a>
-              </div>
-            </div>
-
-            <div class="settings-divider"></div>
-            <div class="settings-section-title">5. 郵件桌面通知</div>
+            <div class="settings-section-title">智慧整理與桌面通知</div>
             <div class="settings-toggle-stack">
               <label class="inline-check">
                 <input id="mailNotifToggle" type="checkbox" checked />
-                <span>收到新重要未讀信件時跳出桌面通知（點擊直接開啟原信）</span>
+                <span>收到 Gmail 新重要未讀信件時跳出桌面通知（點擊直接開啟原信）</span>
               </label>
             </div>
+            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「🧹 整理」</strong> 可隨時先掃描預覽過期促銷、社交與驗證碼數量，再一鍵標已讀並封存（不刪信）＋同步新帳單到日曆。</p>
           </div>
 
           <div class="modal-footer">
@@ -1064,7 +1041,7 @@
     </div>
   </div>
 
-  <script src="sidepanel.js?v=2.2.0"></script>
-  <script src="mail.js?v=2.2.0"></script>
+  <script src="sidepanel.js?v=2.3.0"></script>
+  <script src="mail.js?v=2.3.0"></script>
 </body>
 </html>

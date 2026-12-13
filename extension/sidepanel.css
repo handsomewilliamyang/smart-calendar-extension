@@ -4524,3 +4524,110 @@ html[data-scale="large"] {
   gap: 4px;
   line-height: 1.45;
 }
+
+/* v2.3.0 — Pure Gmail Icon Badge & Smart Clean Preview Checklist */
+.mail-gmail-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #ea4335;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.mail-clean-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.mail-clean-pill-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.mail-clean-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mail-clean-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.mail-clean-row:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+}
+
+.mail-clean-row input[type="checkbox"] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.mail-clean-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mail-clean-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mail-clean-badge {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mail-clean-badge.zero {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.mail-clean-samples {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

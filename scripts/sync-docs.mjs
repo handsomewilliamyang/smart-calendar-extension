@@ -143,9 +143,6 @@ function main() {
   checkJsSyntax('docs/mail.js');
   checkJsSyntax('shell-extension/shell.js');
   checkJsSyntax('shell-extension/background.js');
-  if (fs.existsSync(path.join(ROOT, 'mail-proxy/server.js'))) {
-    checkJsSyntax('mail-proxy/server.js');
-  }
   checkGasSyntax('gas/Code.gs');
 
   console.log('\nAll synced and verified!');

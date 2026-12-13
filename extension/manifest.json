@@ -2,27 +2,21 @@
   "manifest_version": 3,
   "name": "Smart Calendar 智慧月曆",
   "short_name": "SmartCal",
-  "version": "2.2.0",
-  "description": "整合 Google 行事曆、Gmail／Outlook／Yahoo 統一收件匣與 AI 自動整理、Google Tasks 與台灣氣象的 Chrome 智慧助手。",
+  "version": "2.3.0",
+  "description": "整合 Google 行事曆、Gmail 收件匣與一鍵智慧整理、Google Tasks 與台灣氣象的 Chrome 智慧助手。",
   "permissions": [
     "sidePanel",
     "storage",
     "contextMenus",
     "alarms",
-    "notifications",
-    "identity"
+    "notifications"
   ],
   "host_permissions": [
     "https://script.google.com/*",
     "https://script.googleusercontent.com/*",
     "https://opendata.cwa.gov.tw/*",
     "https://api.open-meteo.com/*",
-    "https://geocoding-api.open-meteo.com/*",
-    "https://graph.microsoft.com/*",
-    "https://login.microsoftonline.com/*",
-    "https://generativelanguage.googleapis.com/*",
-    "http://127.0.0.1/*",
-    "http://localhost/*"
+    "https://geocoding-api.open-meteo.com/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
