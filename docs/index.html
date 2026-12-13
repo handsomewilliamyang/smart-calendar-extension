@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Calendar 智慧月曆 & Gmail 收件匣</title>
   <meta name="description" content="整合 Google 行事曆、Gmail 收件匣與智慧整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
-  <link rel="stylesheet" href="sidepanel.css?v=2.3.1" />
+  <link rel="stylesheet" href="sidepanel.css?v=2.3.2" />
 </head>
 <body>
   <div id="app" class="app-shell" data-view="calendar">
@@ -152,7 +152,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.3.0</strong>，更新部署後可啟用 Gmail 原生收信與一鍵智慧整理</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.3.2</strong>，更新部署後可啟用超過 14 天信件直接刪除與智慧整理</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -398,7 +398,7 @@
       </div>
     </section>
 
-    <!-- 智慧整理 Gmail 收件匣預覽彈窗（先掃描數量，勾選後才標已讀並封存，絕不刪信） -->
+    <!-- 智慧整理 Gmail 收件匣預覽彈窗（先掃描數量，勾選後才執行刪除或封存） -->
     <div id="mailCleanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailCleanTitle">
       <div class="modal-card">
         <div class="modal-header">
@@ -408,9 +408,20 @@
           </button>
         </div>
         <div class="modal-form">
-          <p id="mailCleanScanHint" class="helper-text">正在依 Gmail 原生分類掃描可整理的雜信…</p>
+          <p id="mailCleanScanHint" class="helper-text">正在依 Gmail 原生條件掃描收件匣…</p>
 
           <div class="mail-clean-checklist">
+            <label class="mail-clean-row danger-row">
+              <input id="cleanOptTrash14d" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>🗑️ 超過 14 天的收件匣信件（未加星號 → 直接刪除／移至垃圾桶）</span>
+                  <span id="cleanCountTrash14d" class="mail-clean-badge danger">--</span>
+                </div>
+                <div id="cleanSamplesTrash14d" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
             <label class="mail-clean-row">
               <input id="cleanOptPromotions" type="checkbox" checked />
               <div class="mail-clean-info">
@@ -466,11 +477,11 @@
             </label>
           </div>
 
-          <p class="helper-text">🛡️ 所有清理項目皆採「<strong>標為已讀並封存</strong>」，絕不刪除信件，隨時可在 Gmail「所有郵件」找回。</p>
+          <p class="helper-text">🛡️ <strong>已加星號（★）</strong>的重要信件一律保留不受影響。「直接刪除」會移至 Gmail 垃圾桶（30 天內可復原）；其餘分類項目則採「標為已讀並封存」。</p>
 
           <div class="modal-footer">
             <button type="button" id="cancelCleanBtn" class="secondary-btn">取消</button>
-            <button type="button" id="runCleanConfirmBtn" class="primary-btn">🧹 立即整理已勾選項目</button>
+            <button type="button" id="runCleanConfirmBtn" class="primary-btn">🧹 立即執行已勾選項目</button>
           </div>
         </div>
       </div>
@@ -729,7 +740,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.3.1</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.3.2</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1006,11 +1017,11 @@
             </div>
             <p id="mailGmailStatusText" class="helper-text"></p>
             <details class="mail-setup-tip">
-              <summary>如何升級 Google Apps Script 至 v2.3.0（1 分鐘）</summary>
+              <summary>如何升級 Google Apps Script 至 v2.3.2（1 分鐘）</summary>
               <ol>
                 <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
                 <li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
-                <li>若想每天早上自動背景整理 Gmail，可在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
+                <li>若想每天早上自動刪除超過 14 天未加星號收件匣信件並整理雜信，可在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
               </ol>
             </details>
 
@@ -1022,7 +1033,7 @@
                 <span>收到 Gmail 新重要未讀信件時跳出桌面通知（點擊直接開啟原信）</span>
               </label>
             </div>
-            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「🧹 整理」</strong> 可隨時先掃描預覽過期促銷、社交與驗證碼數量，再一鍵標已讀並封存（不刪信）＋同步新帳單到日曆。</p>
+            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「🧹 整理」</strong> 可先掃描預覽「超過 14 天未加星號信件（直接刪除／移至垃圾桶）」與過期促銷／社交／驗證碼數量，確認後一鍵執行並同步新帳單到日曆。</p>
           </div>
 
           <div class="modal-footer">
@@ -1034,7 +1045,7 @@
     </div>
   </div>
 
-  <script src="sidepanel.js?v=2.3.1"></script>
-  <script src="mail.js?v=2.3.1"></script>
+  <script src="sidepanel.js?v=2.3.2"></script>
+  <script src="mail.js?v=2.3.2"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '2.3.0';
+const API_VERSION = '2.3.2';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -1474,6 +1474,7 @@ function sendGmailMessage_(body) {
  * 智慧整理預覽（完全走 Gmail 原生分類與語法，零 API Key、先掃描不改動任何信件）
  */
 const SMART_CLEAN_QUERIES = {
+  olderThan14d: "in:inbox older_than:14d -is:starred",
   promotions: "in:inbox category:promotions older_than:7d -is:starred",
   social: "in:inbox category:social older_than:7d -is:starred",
   otp: "in:inbox older_than:3d -is:starred (驗證碼 OR 動態密碼 OR 一次性密碼 OR \"verification code\" OR \"security code\" OR \"one-time password\" OR \"登入通知\")",
@@ -1497,11 +1498,15 @@ function previewGmailSmartClean_() {
 }
 
 /**
- * 執行智慧整理：僅將勾選的雜信「標為已讀並封存」（絕不刪除，隨時可在所有郵件找回）＋掃描帳單入曆
+ * 執行智慧整理：
+ * - 若勾選 trashOlderThan14d：將收件匣超過 14 天且未加星號的信件直接移至垃圾桶（保留 30 天可復原）
+ * - 其餘勾選分類：標為已讀並封存（隨時可在所有郵件找回）
+ * - 順便掃描新帳單寫入 Google 日曆
  */
 function runGmailSmartClean_(options) {
   const opts = options || {};
   const stats = {
+    trashedOlderThan14d: 0,
     promotions: 0,
     social: 0,
     otp: 0,
@@ -1509,6 +1514,19 @@ function runGmailSmartClean_(options) {
     totalArchived: 0,
     billsAdded: 0
   };
+
+  function trashByKey(key) {
+    let total = 0;
+    for (let batch = 0; batch < 3; batch++) {
+      const threads = GmailApp.search(SMART_CLEAN_QUERIES[key], 0, 100);
+      if (threads.length === 0) break;
+      GmailApp.markThreadsRead(threads);
+      GmailApp.moveThreadsToTrash(threads);
+      total += threads.length;
+      if (threads.length < 100) break;
+    }
+    return total;
+  }
 
   function archiveByKey(key) {
     const threads = GmailApp.search(SMART_CLEAN_QUERIES[key], 0, 100);
@@ -1518,6 +1536,10 @@ function runGmailSmartClean_(options) {
     return threads.length;
   }
 
+  // 先執行「超過 14 天直接刪除」，避免被後續封存規則先封存掉
+  if (opts.trashOlderThan14d) {
+    stats.trashedOlderThan14d = trashByKey("olderThan14d");
+  }
   if (opts.cleanPromotions) {
     stats.promotions = archiveByKey("promotions");
     stats.totalArchived += stats.promotions;
@@ -1570,7 +1592,7 @@ function setupDailyTrigger() {
 }
 
 /**
- * 選配：設定每天早上 07:45 自動依 Gmail 原生分類清理過期促銷／社交／驗證碼並掃描帳單
+ * 選配：設定每天早上 07:45 自動刪除超過 14 天未加星號收件匣信件、清理過期促銷／社交／驗證碼並掃描帳單
  */
 function setupMailAutoOrganizeTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
@@ -1587,11 +1609,12 @@ function setupMailAutoOrganizeTrigger() {
     .nearMinute(45)
     .create();
 
-  Logger.log("✅ 已設定每日 07:45 自動智慧整理 Gmail 收件匣！");
+  Logger.log("✅ 已設定每日 07:45 自動智慧整理 Gmail 收件匣（含刪除超過 14 天未加星號信件）！");
 }
 
 function runScheduledMailOrganize() {
   const res = runGmailSmartClean_({
+    trashOlderThan14d: true,
     cleanPromotions: true,
     cleanSocial: true,
     cleanOtp: true,

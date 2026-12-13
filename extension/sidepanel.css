@@ -4694,3 +4694,25 @@ html[data-scale="large"] {
   border-color: var(--accent);
   color: var(--accent-text);
 }
+
+/* v2.3.2 — Danger Highlight for 14-Day Direct Delete Row */
+.mail-clean-row.danger-row {
+  background: var(--bill-bg, rgba(217, 48, 37, 0.06));
+  border-color: color-mix(in srgb, var(--bill-badge-text, #d93025) 35%, var(--border));
+}
+
+.mail-clean-row.danger-row:hover {
+  border-color: color-mix(in srgb, var(--bill-badge-text, #d93025) 60%, var(--border));
+  background: color-mix(in srgb, var(--bill-bg, rgba(217, 48, 37, 0.10)) 85%, var(--surface-subtle));
+}
+
+.mail-clean-badge.danger {
+  background: var(--bill-badge-bg, rgba(217, 48, 37, 0.14));
+  color: var(--bill-badge-text, #c5221f);
+}
+
+.mail-clean-badge.danger.zero {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
