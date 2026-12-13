@@ -14,7 +14,8 @@
   const DEFAULT_MAIL_SETTINGS = {
     gmailEnabled: true,
     desktopMailNotif: true,
-    darkReader: false
+    darkReader: false,
+    trashAfterDays: 14
   };
 
   // Checker Plus / Material 圓形頭像柔和色盤
@@ -133,14 +134,17 @@
     cancelCleanBtn: document.getElementById('cancelCleanBtn'),
     runCleanConfirmBtn: document.getElementById('runCleanConfirmBtn'),
     cleanScanHint: document.getElementById('mailCleanScanHint'),
+    cleanOptPolicies: document.getElementById('cleanOptPolicies'),
     cleanOptCcOld: document.getElementById('cleanOptCcOld'),
     cleanOptCcRecent: document.getElementById('cleanOptCcRecent'),
     cleanOptTrash14d: document.getElementById('cleanOptTrash14d'),
+    cleanTrashDaysSelect: document.getElementById('cleanTrashDaysSelect'),
     cleanOptPromotions: document.getElementById('cleanOptPromotions'),
     cleanOptSocial: document.getElementById('cleanOptSocial'),
     cleanOptOtp: document.getElementById('cleanOptOtp'),
     cleanOptReadUpdates: document.getElementById('cleanOptReadUpdates'),
     cleanOptBills: document.getElementById('cleanOptBills'),
+    cleanCountPolicies: document.getElementById('cleanCountPolicies'),
     cleanCountCcOld: document.getElementById('cleanCountCcOld'),
     cleanCountCcRecent: document.getElementById('cleanCountCcRecent'),
     cleanCountTrash14d: document.getElementById('cleanCountTrash14d'),
@@ -148,6 +152,7 @@
     cleanCountSocial: document.getElementById('cleanCountSocial'),
     cleanCountOtp: document.getElementById('cleanCountOtp'),
     cleanCountReadUpdates: document.getElementById('cleanCountReadUpdates'),
+    cleanSamplesPolicies: document.getElementById('cleanSamplesPolicies'),
     cleanSamplesCcOld: document.getElementById('cleanSamplesCcOld'),
     cleanSamplesCcRecent: document.getElementById('cleanSamplesCcRecent'),
     cleanSamplesTrash14d: document.getElementById('cleanSamplesTrash14d'),
@@ -245,7 +250,7 @@
   function formatGmailError(err) {
     const raw = (err && err.message) ? String(err.message) : String(err || '');
     if (/未知的 GET action|未知的 POST action|getMailList|getMailBadge|getAttachment|mailBatchAction|previewSmartClean|runSmartClean/i.test(raw)) {
-      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.4.0 並點「管理部署作業 → 建立新版本 → 部署」';
+      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.4.1 並點「管理部署作業 → 建立新版本 → 部署」';
     }
     return raw;
   }
@@ -538,10 +543,17 @@
   async function openSmartCleanModal() {
     if (!mEl.cleanModal) return;
     mEl.cleanModal.classList.remove('hidden');
-    mEl.cleanScanHint.textContent = '正在依 Gmail 原生條件掃描收件匣與信用卡對帳單（僅預覽，不會改動任何信件）…';
+
+    const trashDays = Number(mailState.settings.trashAfterDays) || 14;
+    if (mEl.cleanTrashDaysSelect) {
+      mEl.cleanTrashDaysSelect.value = String(trashDays);
+    }
+
+    mEl.cleanScanHint.textContent = `正在依 Gmail 原生條件掃描收件匣、保單與信用卡對帳單（刪除門檻：超過 ${trashDays} 天，僅預覽不改動信件）…`;
     mEl.cleanScanHint.className = 'helper-text';
     mEl.runCleanConfirmBtn.disabled = true;
 
+    renderCleanCount(mEl.cleanCountPolicies, mEl.cleanSamplesPolicies, null);
     renderCleanCount(mEl.cleanCountCcOld, mEl.cleanSamplesCcOld, null);
     renderCleanCount(mEl.cleanCountCcRecent, mEl.cleanSamplesCcRecent, null);
     renderCleanCount(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, null);
@@ -551,15 +563,18 @@
     renderCleanCount(mEl.cleanCountReadUpdates, mEl.cleanSamplesReadUpdates, null);
 
     if (mailState.isDemoMail) {
+      const demoTrashByDays = { 3: 28, 7: 22, 14: 18, 30: 11 };
       const demoPreview = {
+        policies: { count: 2, samples: ['明台產物保險-電子保單寄送', '明台產物---汽車險網路投保審核完成通知'] },
         creditCardOld: { count: 4, samples: ['玉山銀行 10 月信用卡電子帳單', '國泰世華信用卡對帳單'] },
         creditCardRecent: { count: 2, samples: ['永豐銀行本期信用卡電子帳單', '台新銀行信用卡消費明細'] },
-        olderThan14d: { count: 18, samples: ['上月電子報週報', '會員積分到期提醒', '舊版系統更新通知'] },
+        olderThan14d: { count: demoTrashByDays[trashDays] || 18, samples: ['上月電子報週報', '會員積分到期提醒', '舊版系統更新通知'] },
         promotions: { count: 14, samples: ['雙12 年終特賣 5 折券', '蝦皮週年慶免運通知'] },
         social: { count: 6, samples: ['YouTube 新影片通知', 'LinkedIn 週報'] },
         otp: { count: 5, samples: ['Google 登入驗證碼', '網銀一次性動態密碼'] },
         readUpdates: { count: 9, samples: ['電子發票開立通知', '包裹已送達門市'] }
       };
+      renderCleanCount(mEl.cleanCountPolicies, mEl.cleanSamplesPolicies, demoPreview.policies);
       renderCleanCount(mEl.cleanCountCcOld, mEl.cleanSamplesCcOld, demoPreview.creditCardOld);
       renderCleanCount(mEl.cleanCountCcRecent, mEl.cleanSamplesCcRecent, demoPreview.creditCardRecent);
       renderCleanCount(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, demoPreview.olderThan14d);
@@ -567,13 +582,13 @@
       renderCleanCount(mEl.cleanCountSocial, mEl.cleanSamplesSocial, demoPreview.social);
       renderCleanCount(mEl.cleanCountOtp, mEl.cleanSamplesOtp, demoPreview.otp);
       renderCleanCount(mEl.cleanCountReadUpdates, mEl.cleanSamplesReadUpdates, demoPreview.readUpdates);
-      mEl.cleanScanHint.textContent = '✨ 示範預覽完成：勾選想處理的項目後點下方按鈕體驗。';
+      mEl.cleanScanHint.textContent = '✨ 示範預覽完成：勾選想處理的項目或切換天數後點下方按鈕體驗。';
       mEl.runCleanConfirmBtn.disabled = false;
       return;
     }
 
     try {
-      const res = await bridge().gasGet({ action: 'previewSmartClean' });
+      const res = await bridge().gasGet({ action: 'previewSmartClean', trashDays });
       const p = res.preview || {};
 
       const renderOrUpgradeHint = (badgeEl, samplesEl, info) => {
@@ -582,10 +597,11 @@
         } else {
           renderCleanCount(badgeEl, samplesEl, null);
           if (badgeEl) badgeEl.textContent = '需升級 GAS';
-          if (samplesEl) samplesEl.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.4.0 並「建立新版本」部署';
+          if (samplesEl) samplesEl.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.4.1 並「建立新版本」部署';
         }
       };
 
+      renderOrUpgradeHint(mEl.cleanCountPolicies, mEl.cleanSamplesPolicies, p.policies);
       renderOrUpgradeHint(mEl.cleanCountCcOld, mEl.cleanSamplesCcOld, p.creditCardOld);
       renderOrUpgradeHint(mEl.cleanCountCcRecent, mEl.cleanSamplesCcRecent, p.creditCardRecent);
       renderOrUpgradeHint(mEl.cleanCountTrash14d, mEl.cleanSamplesTrash14d, p.olderThan14d);
@@ -594,22 +610,25 @@
       renderCleanCount(mEl.cleanCountOtp, mEl.cleanSamplesOtp, p.otp);
       renderCleanCount(mEl.cleanCountReadUpdates, mEl.cleanSamplesReadUpdates, p.readUpdates);
 
+      const effectiveDays = Number(p.trashDays || trashDays);
+      const policyCount = Number(p.policies?.count || 0);
       const ccOldCount = Number(p.creditCardOld?.count || 0);
       const ccRecentCount = Number(p.creditCardRecent?.count || 0);
-      const trash14dCount = Number(p.olderThan14d?.count || 0);
+      const trashOldCount = Number(p.olderThan14d?.count || 0);
       const archiveTotal = (p.promotions?.count || 0) + (p.social?.count || 0) + (p.otp?.count || 0) + (p.readUpdates?.count || 0);
 
       const summaryParts = [];
+      if (policyCount > 0) summaryParts.push(`${policyCount} 封保單可歸檔`);
       if (ccOldCount > 0) summaryParts.push(`${ccOldCount} 封逾月信用卡帳單可刪`);
       if (ccRecentCount > 0) summaryParts.push(`${ccRecentCount} 封本月信用卡帳單可歸檔`);
-      if (trash14dCount > 0) summaryParts.push(`${p.olderThan14d.capped ? '100+' : trash14dCount} 封逾 14 天舊信可刪`);
+      if (trashOldCount > 0) summaryParts.push(`${p.olderThan14d.capped ? '100+' : trashOldCount} 封逾 ${effectiveDays} 天舊信可刪`);
 
       if (summaryParts.length > 0) {
         mEl.cleanScanHint.textContent = `🔍 掃描完成！找到 ${summaryParts.join('、')}，請確認勾選項目：`;
       } else if (archiveTotal > 0) {
         mEl.cleanScanHint.textContent = `🔍 掃描完成！共找到約 ${archiveTotal} 封可整理的分類雜信，請勾選要處理的項目：`;
       } else {
-        mEl.cleanScanHint.textContent = '✨ 太棒了！你的收件匣與信用卡資訊非常乾淨，沒有需要處理的舊信。';
+        mEl.cleanScanHint.textContent = '✨ 太棒了！你的收件匣、保單與信用卡資訊都非常乾淨。';
       }
       mEl.cleanScanHint.className = 'helper-text ok';
       mEl.runCleanConfirmBtn.disabled = false;
@@ -621,10 +640,16 @@
   }
 
   async function executeSmartClean() {
+    const trashDays = Number(mEl.cleanTrashDaysSelect ? mEl.cleanTrashDaysSelect.value : mailState.settings.trashAfterDays) || 14;
+    mailState.settings.trashAfterDays = trashDays;
+    await mailStorageSet(STORAGE_KEY_MAIL_SETTINGS, mailState.settings);
+
     const options = {
+      organizePolicies: Boolean(mEl.cleanOptPolicies && mEl.cleanOptPolicies.checked),
       trashCreditCardOld: Boolean(mEl.cleanOptCcOld && mEl.cleanOptCcOld.checked),
       organizeCreditCardRecent: Boolean(mEl.cleanOptCcRecent && mEl.cleanOptCcRecent.checked),
       trashOlderThan14d: Boolean(mEl.cleanOptTrash14d && mEl.cleanOptTrash14d.checked),
+      trashDays,
       cleanPromotions: Boolean(mEl.cleanOptPromotions && mEl.cleanOptPromotions.checked),
       cleanSocial: Boolean(mEl.cleanOptSocial && mEl.cleanOptSocial.checked),
       cleanOtp: Boolean(mEl.cleanOptOtp && mEl.cleanOptOtp.checked),
@@ -634,7 +659,7 @@
 
     if (mailState.isDemoMail) {
       mEl.cleanModal.classList.add('hidden');
-      toast('🧹 示範模式：已刪除 4 封舊信用卡帳單、歸檔 2 封至「信用卡資訊」、刪除 18 封逾 14 天舊信！');
+      toast(`🧹 示範模式：已歸檔 2 封保單至「保單資訊」、整理信用卡帳單並刪除超過 ${trashDays} 天舊信！`);
       return;
     }
 
@@ -643,21 +668,23 @@
     try {
       const res = await bridge().gasPost({ action: 'runSmartClean', options });
       mEl.cleanModal.classList.add('hidden');
+      const policies = Number(res.organizedPolicies || 0);
       const ccOld = Number(res.trashedCreditCardOld || 0);
       const ccRecent = Number(res.organizedCreditCardRecent || 0);
-      const trashed14d = Number(res.trashedOlderThan14d || 0);
+      const trashedOld = Number(res.trashedOlderThan14d || 0);
       const archived = Number(res.totalArchived || 0);
       const bills = Number(res.billsAdded || 0);
       const parts = [];
+      if (policies > 0) parts.push(`歸檔 ${policies} 封保單至「保單資訊」`);
       if (ccOld > 0) parts.push(`刪除 ${ccOld} 封逾月信用卡帳單`);
       if (ccRecent > 0) parts.push(`歸檔 ${ccRecent} 封信用卡帳單至「信用卡資訊」`);
-      if (trashed14d > 0) parts.push(`刪除 ${trashed14d} 封逾 14 天舊信`);
+      if (trashedOld > 0) parts.push(`刪除 ${trashedOld} 封逾 ${trashDays} 天舊信`);
       if (archived > 0) parts.push(`封存 ${archived} 封雜信`);
       if (bills > 0) parts.push(`新增 ${bills} 筆帳單到日曆`);
       if (parts.length === 0) {
         toast('✨ 沒有符合條件需要處理的信件，收件匣很乾淨！');
       } else {
-        toast(`🧹 整理完成！${parts.join('、')}`, { duration: 4800 });
+        toast(`🧹 整理完成！${parts.join('、')}`, { duration: 5200 });
       }
       mailState.folderCache.clear();
       await syncGmail({ silent: true, force: true });
@@ -1760,7 +1787,7 @@
     if (mEl.gmailStatusText) {
       const b = bridge();
       if (b && b.isGasConfigured()) {
-        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.4.0 並點上方「🧪 測試 Gmail 收信」）';
+        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.4.1 並點上方「🧪 測試 Gmail 收信」）';
         mEl.gmailStatusText.className = 'helper-text ok';
       } else {
         mEl.gmailStatusText.textContent = 'ℹ️ 請先至「🔗 日曆」分頁填寫 GAS Web App 網址與 API Token，即可自動啟用 Gmail。';
@@ -1979,6 +2006,16 @@
       });
     }
     if (mEl.runCleanConfirmBtn) mEl.runCleanConfirmBtn.addEventListener('click', executeSmartClean);
+    if (mEl.cleanTrashDaysSelect) {
+      mEl.cleanTrashDaysSelect.addEventListener('click', (e) => e.stopPropagation());
+      mEl.cleanTrashDaysSelect.addEventListener('change', async (e) => {
+        e.stopPropagation();
+        const days = Number(mEl.cleanTrashDaysSelect.value) || 14;
+        mailState.settings.trashAfterDays = days;
+        await mailStorageSet(STORAGE_KEY_MAIL_SETTINGS, mailState.settings);
+        openSmartCleanModal();
+      });
+    }
 
     // 撰寫新信彈窗
     const closeCompose = () => mEl.composeModal && mEl.composeModal.classList.add('hidden');
@@ -2032,7 +2069,7 @@
         try {
           const res = await b.gasGet({ action: 'getMailList', limit: 3, folder: 'inbox' });
           const lbCount = Array.isArray(res.userLabels) ? res.userLabels.length : 0;
-          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.4.0'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
+          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.4.1'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
           mEl.gmailStatusText.className = 'helper-text ok';
         } catch (err) {
           mEl.gmailStatusText.textContent = `❌ ${formatGmailError(err)}`;

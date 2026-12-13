@@ -8,7 +8,7 @@
   const STORAGE_KEY_SETTINGS = 'smartcal_settings_v1';
   const STORAGE_KEY_CACHE = 'smartcal_cache_v1';
   const STORAGE_KEY_WEATHER_CACHE = 'smartcal_weather_cache_v1';
-  const REQUIRED_GAS_VERSION = '2.4.0';
+  const REQUIRED_GAS_VERSION = '2.4.1';
   const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
   const WEATHER_TTL_MS = 15 * 60 * 1000;
   const MAX_CACHED_MONTHS = 6;

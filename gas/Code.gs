@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '2.4.0';
+const API_VERSION = '2.4.1';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -182,7 +182,7 @@ function doGet(e) {
     }
 
     if (action === 'previewSmartClean') {
-      const preview = previewGmailSmartClean_();
+      const preview = previewGmailSmartClean_(params.trashDays);
       return jsonResponse_({
         ok: true,
         apiVersion: API_VERSION,
@@ -1716,24 +1716,56 @@ function sendGmailMessage_(body) {
 /**
  * 智慧整理預覽（完全走 Gmail 原生分類與語法，零 API Key、先掃描不改動任何信件）
  */
+const POLICY_LABEL_NAME = '保單資訊';
+const POLICY_MAIL_QUERY =
+  '(電子保單 OR 保單寄送 OR 產物保險 OR 網路投保 OR 投保審核 OR 強制險 OR 任意險 OR 汽車險 OR 機車險 OR 旅平險 OR 壽險保單 OR 續保通知 OR 要保書 OR 保險單 OR "e-policy" OR "epolicy")';
+
 const CREDIT_CARD_LABEL_NAME = '信用卡資訊';
 const CREDIT_CARD_STATEMENT_QUERY =
   '((信用卡 (帳單 OR 對帳單 OR 電子帳單 OR 消費明細 OR 繳款截止 OR 應繳 OR 結帳)) OR "信用卡帳單" OR "信用卡對帳單" OR "信用卡電子帳單" OR "信用卡電子對帳單" OR "credit card statement")';
 
-const SMART_CLEAN_QUERIES = {
-  creditCardOld: '(label:"' + CREDIT_CARD_LABEL_NAME + '" OR ' + CREDIT_CARD_STATEMENT_QUERY + ') older_than:30d -is:starred -in:trash',
-  creditCardRecent: 'in:inbox ' + CREDIT_CARD_STATEMENT_QUERY + ' newer_than:30d -in:trash',
-  olderThan14d: 'in:inbox older_than:14d -is:starred -label:"' + CREDIT_CARD_LABEL_NAME + '"',
-  promotions: 'in:inbox category:promotions older_than:7d -is:starred',
-  social: 'in:inbox category:social older_than:7d -is:starred',
-  otp: 'in:inbox older_than:3d -is:starred (驗證碼 OR 動態密碼 OR 一次性密碼 OR "verification code" OR "security code" OR "one-time password" OR "登入通知")',
-  readUpdates: 'in:inbox category:updates older_than:14d is:read -is:starred'
-};
+const PROP_SMART_CLEAN_TRASH_DAYS = 'SMART_CLEAN_TRASH_DAYS';
 
-function previewGmailSmartClean_() {
-  const result = {};
-  Object.keys(SMART_CLEAN_QUERIES).forEach(function (key) {
-    const threads = GmailApp.search(SMART_CLEAN_QUERIES[key], 0, 100);
+function resolveSmartCleanTrashDays_(rawDays, savePref) {
+  let days = Number(rawDays);
+  if (!isNaN(days) && days >= 1 && days <= 90) {
+    days = Math.round(days);
+    if (savePref) {
+      try {
+        PropertiesService.getUserProperties().setProperty(PROP_SMART_CLEAN_TRASH_DAYS, String(days));
+      } catch (e) {}
+    }
+    return days;
+  }
+  try {
+    const saved = Number(PropertiesService.getUserProperties().getProperty(PROP_SMART_CLEAN_TRASH_DAYS));
+    if (!isNaN(saved) && saved >= 1 && saved <= 90) {
+      return Math.round(saved);
+    }
+  } catch (e) {}
+  return 14;
+}
+
+function buildSmartCleanQueries_(trashDays) {
+  const days = resolveSmartCleanTrashDays_(trashDays, false);
+  return {
+    policies: 'in:inbox ' + POLICY_MAIL_QUERY + ' -in:trash',
+    creditCardOld: '(label:"' + CREDIT_CARD_LABEL_NAME + '" OR ' + CREDIT_CARD_STATEMENT_QUERY + ') older_than:30d -is:starred -in:trash',
+    creditCardRecent: 'in:inbox ' + CREDIT_CARD_STATEMENT_QUERY + ' newer_than:30d -in:trash',
+    olderThan14d: 'in:inbox older_than:' + days + 'd -is:starred -label:"' + CREDIT_CARD_LABEL_NAME + '" -label:"' + POLICY_LABEL_NAME + '"',
+    promotions: 'in:inbox category:promotions older_than:7d -is:starred',
+    social: 'in:inbox category:social older_than:7d -is:starred',
+    otp: 'in:inbox older_than:3d -is:starred (驗證碼 OR 動態密碼 OR 一次性密碼 OR "verification code" OR "security code" OR "one-time password" OR "登入通知")',
+    readUpdates: 'in:inbox category:updates older_than:14d is:read -is:starred'
+  };
+}
+
+function previewGmailSmartClean_(rawTrashDays) {
+  const days = resolveSmartCleanTrashDays_(rawTrashDays, false);
+  const queries = buildSmartCleanQueries_(days);
+  const result = { trashDays: days };
+  Object.keys(queries).forEach(function (key) {
+    const threads = GmailApp.search(queries[key], 0, 100);
     const samples = threads.slice(0, 3).map(function (th) {
       return th.getFirstMessageSubject() || "(無主旨)";
     });
@@ -1747,16 +1779,22 @@ function previewGmailSmartClean_() {
 }
 
 /**
- * 執行智慧整理（嚴格依序執行，確保信用卡對帳單 30 天規則與一般信件 14 天規則互不衝突）：
+ * 執行智慧整理（嚴格依序執行，確保保單永久保留、信用卡 30 天規則與一般信件 N 天規則互不衝突）：
  * 1. syncBills：先掃描帳單寫入 Google 日曆（避免歸檔或刪除前漏掃）
- * 2. trashCreditCardOld：超過 1 個月（30 天）的信用卡對帳單／信用卡資訊標籤信件（未加星號）→ 直接移至垃圾桶
- * 3. organizeCreditCardRecent：1 個月內的信用卡對帳單 → 標記並歸檔至「信用卡資訊」標籤（免受 14 天刪信影響）
- * 4. trashOlderThan14d：其餘超過 14 天的收件匣信件（未加星號、已排除信用卡資訊）→ 直接移至垃圾桶
- * 5. 其餘勾選分類（促銷／社交／驗證碼／舊已讀通知）→ 標為已讀並封存
+ * 2. organizePolicies：電子保單／投保通知 → 標記並歸檔至「保單資訊」（永久保留，絕不刪除）
+ * 3. trashCreditCardOld：超過 1 個月（30 天）的信用卡對帳單／信用卡資訊標籤信件（未加星號）→ 直接移至垃圾桶
+ * 4. organizeCreditCardRecent：1 個月內的信用卡對帳單 → 標記並歸檔至「信用卡資訊」標籤（免受 N 天刪信影響）
+ * 5. trashOlderThan14d：其餘超過 trashDays 天（預設 14 天，可自訂 3/7/14/30 天）的收件匣信件（未加星號）→ 直接移至垃圾桶
+ * 6. 其餘勾選分類（促銷／社交／驗證碼／舊已讀通知）→ 標為已讀並封存
  */
 function runGmailSmartClean_(options) {
   const opts = options || {};
+  const trashDays = resolveSmartCleanTrashDays_(opts.trashDays, Boolean(opts.trashDays));
+  const queries = buildSmartCleanQueries_(trashDays);
+
   const stats = {
+    trashDays: trashDays,
+    organizedPolicies: 0,
     trashedCreditCardOld: 0,
     organizedCreditCardRecent: 0,
     trashedOlderThan14d: 0,
@@ -1771,7 +1809,7 @@ function runGmailSmartClean_(options) {
   function trashByKey(key) {
     let total = 0;
     for (let batch = 0; batch < 3; batch++) {
-      const threads = GmailApp.search(SMART_CLEAN_QUERIES[key], 0, 100);
+      const threads = GmailApp.search(queries[key], 0, 100);
       if (threads.length === 0) break;
       GmailApp.markThreadsRead(threads);
       GmailApp.moveThreadsToTrash(threads);
@@ -1782,7 +1820,7 @@ function runGmailSmartClean_(options) {
   }
 
   function archiveByKey(key) {
-    const threads = GmailApp.search(SMART_CLEAN_QUERIES[key], 0, 100);
+    const threads = GmailApp.search(queries[key], 0, 100);
     if (threads.length === 0) return 0;
     GmailApp.markThreadsRead(threads);
     GmailApp.moveThreadsToArchive(threads);
@@ -1797,17 +1835,32 @@ function runGmailSmartClean_(options) {
     } catch (err) {}
   }
 
-  // 2. 超過 1 個月的信用卡對帳單（含已標記「信用卡資訊」的舊帳單）直接移至垃圾桶
+  // 2. 保單類信件（明台產物、電子保單、投保通知等）：標記並永久歸檔至「保單資訊」，絕不刪除
+  if (opts.organizePolicies) {
+    const policyLabel = getOrCreateGmailLabel_(POLICY_LABEL_NAME);
+    let totalPolicies = 0;
+    for (let batch = 0; batch < 2; batch++) {
+      const threads = GmailApp.search(queries.policies, 0, 100);
+      if (threads.length === 0) break;
+      policyLabel.addToThreads(threads);
+      GmailApp.moveThreadsToArchive(threads);
+      totalPolicies += threads.length;
+      if (threads.length < 100) break;
+    }
+    stats.organizedPolicies = totalPolicies;
+  }
+
+  // 3. 超過 1 個月的信用卡對帳單（含已標記「信用卡資訊」的舊帳單）直接移至垃圾桶
   if (opts.trashCreditCardOld) {
     stats.trashedCreditCardOld = trashByKey('creditCardOld');
   }
 
-  // 3. 1 個月內的信用卡對帳單：標記並存放至「信用卡資訊」分類（歸檔出收件匣，安全保留 30 天）
+  // 4. 1 個月內的信用卡對帳單：標記並存放至「信用卡資訊」分類（歸檔出收件匣，安全保留 30 天）
   if (opts.organizeCreditCardRecent) {
     const ccLabel = getOrCreateGmailLabel_(CREDIT_CARD_LABEL_NAME);
     let totalOrganized = 0;
     for (let batch = 0; batch < 2; batch++) {
-      const threads = GmailApp.search(SMART_CLEAN_QUERIES.creditCardRecent, 0, 100);
+      const threads = GmailApp.search(queries.creditCardRecent, 0, 100);
       if (threads.length === 0) break;
       ccLabel.addToThreads(threads);
       GmailApp.moveThreadsToArchive(threads);
@@ -1817,12 +1870,12 @@ function runGmailSmartClean_(options) {
     stats.organizedCreditCardRecent = totalOrganized;
   }
 
-  // 4. 其餘超過 14 天的未加星號收件匣信件 → 直接移至垃圾桶
+  // 5. 其餘超過 trashDays 天的未加星號收件匣信件（已排除信用卡資訊與保單資訊）→ 直接移至垃圾桶
   if (opts.trashOlderThan14d) {
     stats.trashedOlderThan14d = trashByKey('olderThan14d');
   }
 
-  // 5. 其餘勾選雜信分類 → 標為已讀並封存
+  // 6. 其餘勾選雜信分類 → 標為已讀並封存
   if (opts.cleanPromotions) {
     stats.promotions = archiveByKey('promotions');
     stats.totalArchived += stats.promotions;
@@ -1869,7 +1922,7 @@ function setupDailyTrigger() {
 }
 
 /**
- * 選配：設定每天早上 07:45 自動整理收件匣（含信用卡對帳單 30 天歸檔／逾期刪除、14 天舊信刪除與帳單入曆）
+ * 選配：設定每天早上 07:45 自動整理收件匣（含保單歸檔、信用卡對帳單 30 天歸檔／逾期刪除、自訂天數舊信刪除與帳單入曆）
  */
 function setupMailAutoOrganizeTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
@@ -1886,14 +1939,17 @@ function setupMailAutoOrganizeTrigger() {
     .nearMinute(45)
     .create();
 
-  Logger.log("✅ 已設定每日 07:45 自動智慧整理 Gmail 收件匣（含信用卡對帳單 30 天歸檔與自動刪除）！");
+  Logger.log("✅ 已設定每日 07:45 自動智慧整理 Gmail 收件匣（含保單歸檔、信用卡 30 天管理與自訂天數刪信）！");
 }
 
 function runScheduledMailOrganize() {
+  const savedDays = resolveSmartCleanTrashDays_(null, false);
   const res = runGmailSmartClean_({
+    organizePolicies: true,
     trashCreditCardOld: true,
     organizeCreditCardRecent: true,
     trashOlderThan14d: true,
+    trashDays: savedDays,
     cleanPromotions: true,
     cleanSocial: true,
     cleanOtp: true,

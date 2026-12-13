@@ -5029,4 +5029,30 @@ select optgroup,
   border-color: var(--accent);
 }
 
+/* 智慧整理內嵌刪除天數下拉選單 */
+.mail-clean-inline-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mail-clean-days-select {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--bill-badge-text, #d93025) 45%, var(--border-strong));
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.mail-clean-days-select:focus {
+  border-color: var(--accent);
+}
+
+
 

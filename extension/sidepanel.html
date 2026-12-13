@@ -152,7 +152,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.4.0</strong>，更新部署後可啟用背景即時紅點、附件下載、討論串與信用卡對帳單整理</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.4.1</strong>，更新部署後可啟用背景即時紅點、附件下載、討論串與信用卡對帳單整理</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -429,6 +429,17 @@
           <p id="mailCleanScanHint" class="helper-text">正在依 Gmail 原生條件掃描收件匣…</p>
 
           <div class="mail-clean-checklist">
+            <label class="mail-clean-row accent-row">
+              <input id="cleanOptPolicies" type="checkbox" checked />
+              <div class="mail-clean-info">
+                <div class="mail-clean-head">
+                  <span>🛡️ 電子保單／投保通知（自動標記並永久存入「保單資訊」，絕不刪除）</span>
+                  <span id="cleanCountPolicies" class="mail-clean-badge">--</span>
+                </div>
+                <div id="cleanSamplesPolicies" class="mail-clean-samples"></div>
+              </div>
+            </label>
+
             <label class="mail-clean-row danger-row">
               <input id="cleanOptCcOld" type="checkbox" checked />
               <div class="mail-clean-info">
@@ -455,7 +466,16 @@
               <input id="cleanOptTrash14d" type="checkbox" checked />
               <div class="mail-clean-info">
                 <div class="mail-clean-head">
-                  <span>🗑️ 超過 14 天的其他收件匣信件（未加星號 → 直接刪除，已排除 1 個月內信用卡帳單）</span>
+                  <span class="mail-clean-inline-title">
+                    <span>🗑️ 超過</span>
+                    <select id="cleanTrashDaysSelect" class="mail-clean-days-select" aria-label="選擇超過幾天直接刪除">
+                      <option value="3">3 天</option>
+                      <option value="7">7 天</option>
+                      <option value="14" selected>14 天</option>
+                      <option value="30">30 天</option>
+                    </select>
+                    <span>的其他收件匣信件（未加星號 → 直接刪除）</span>
+                  </span>
                   <span id="cleanCountTrash14d" class="mail-clean-badge danger">--</span>
                 </div>
                 <div id="cleanSamplesTrash14d" class="mail-clean-samples"></div>
@@ -780,7 +800,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.4.0</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.4.1</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1057,7 +1077,7 @@
             </div>
             <p id="mailGmailStatusText" class="helper-text"></p>
             <details class="mail-setup-tip">
-              <summary>如何升級 Google Apps Script 至 v2.4.0（1 分鐘）</summary>
+              <summary>如何升級 Google Apps Script 至 v2.4.1（1 分鐘）</summary>
               <ol>
                 <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
                 <li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
