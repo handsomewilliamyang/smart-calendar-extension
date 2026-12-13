@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '2.1.0';
+const API_VERSION = '2.2.0';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -1313,15 +1313,32 @@ function classifyEmailByRules_(subject, from, snippet, customRules) {
 }
 
 function getGmailList_(limit, folder, q) {
-  let query = '-in:trash -in:spam';
+  let query = 'in:inbox';
   if (folder === 'unread') {
     query = 'in:inbox is:unread';
+  } else if (folder === 'primary') {
+    query = 'in:inbox category:primary';
+  } else if (folder === 'updates') {
+    query = 'in:inbox category:updates';
+  } else if (folder === 'promotions') {
+    query = 'in:inbox category:promotions';
+  } else if (folder === 'social') {
+    query = 'in:inbox category:social';
+  } else if (folder === 'forums') {
+    query = 'in:inbox category:forums';
   } else if (folder === 'starred') {
     query = 'is:starred -in:trash';
+  } else if (folder === 'important') {
+    query = 'is:important -in:trash -in:spam';
+  } else if (folder === 'sent') {
+    query = 'in:sent';
   } else if (folder === 'all') {
     query = '-in:trash -in:spam';
-  } else {
-    query = 'in:inbox';
+  } else if (folder && folder.indexOf('label:') === 0) {
+    const lbRaw = folder.slice(6).replace(/"/g, '').trim();
+    if (lbRaw) {
+      query = 'label:"' + lbRaw + '" -in:trash';
+    }
   }
   if (q) {
     query = query + ' ' + q;
@@ -1329,6 +1346,25 @@ function getGmailList_(limit, folder, q) {
 
   const threads = GmailApp.search(query, 0, limit);
   const unreadCount = GmailApp.getInboxUnreadCount();
+  let userEmail = '';
+  try {
+    userEmail = Session.getActiveUser().getEmail() || '';
+  } catch (e) {}
+
+  // 讀取使用者在 Gmail 原本建立的所有標籤（依使用者 Gmail 篩選規則自動分類好的標籤）
+  const userLabels = [];
+  try {
+    GmailApp.getUserLabels().slice(0, 30).forEach(function (lb) {
+      userLabels.push({
+        name: lb.getName(),
+        unreadCount: lb.getUnreadCount()
+      });
+    });
+    userLabels.sort(function (a, b) {
+      return a.name.localeCompare(b.name);
+    });
+  } catch (e) {}
+
   const messagesOut = [];
 
   threads.forEach(function (thread) {
@@ -1339,11 +1375,14 @@ function getGmailList_(limit, folder, q) {
     const rawFrom = latest.getFrom() || '';
     const parsedFrom = parseFromHeader_(rawFrom);
     const plain = (latest.getPlainBody() || '').replace(/\s+/g, ' ').trim();
-    const snippet = plain.slice(0, 180);
+    const snippet = plain.slice(0, 280);
     const msgId = latest.getId();
     const threadId = thread.getId();
     const labels = thread.getLabels().map(function (lb) { return lb.getName(); });
-    const cls = classifyEmailByRules_(subject, rawFrom, snippet, null);
+    let isImp = false;
+    try {
+      isImp = thread.isImportant();
+    } catch (e) {}
     let hasAtt = false;
     try {
       hasAtt = latest.getAttachments({ includeInlineImages: false }).length > 0;
@@ -1353,6 +1392,7 @@ function getGmailList_(limit, folder, q) {
       id: msgId,
       threadId: threadId,
       provider: 'gmail',
+      accountEmail: userEmail,
       fromName: parsedFrom.name,
       fromEmail: parsedFrom.email,
       to: latest.getTo() || '',
@@ -1361,17 +1401,18 @@ function getGmailList_(limit, folder, q) {
       date: latest.getDate().toISOString(),
       unread: thread.isUnread(),
       starred: thread.hasStarredMessages(),
+      important: isImp,
       messageCount: msgs.length,
       labels: labels,
       hasAttachments: hasAtt,
-      category: cls.category,
-      priority: cls.priority,
       webUrl: 'https://mail.google.com/mail/u/0/#inbox/' + threadId
     });
   });
 
   return {
+    email: userEmail,
     unreadCount: unreadCount,
+    userLabels: userLabels,
     messages: messagesOut
   };
 }
@@ -1384,8 +1425,9 @@ function getGmailDetail_(messageId) {
   const thread = msg.getThread();
   const rawFrom = msg.getFrom() || '';
   const parsedFrom = parseFromHeader_(rawFrom);
-  const plainBody = (msg.getPlainBody() || '').slice(0, 40000);
-  const htmlBody = (msg.getBody() || '').slice(0, 120000);
+  const plainBody = (msg.getPlainBody() || '').slice(0, 60000);
+  const htmlBody = (msg.getBody() || '').slice(0, 180000);
+  const labels = thread.getLabels().map(function (lb) { return lb.getName(); });
   const attachments = [];
   try {
     msg.getAttachments({ includeInlineImages: false }).forEach(function (att) {
@@ -1410,6 +1452,8 @@ function getGmailDetail_(messageId) {
     date: msg.getDate().toISOString(),
     unread: msg.isUnread(),
     starred: msg.isStarred(),
+    important: thread.isImportant(),
+    labels: labels,
     plainBody: plainBody,
     htmlBody: htmlBody,
     attachments: attachments,
@@ -1427,6 +1471,15 @@ function getOrCreateGmailLabel_(labelName) {
 
 function executeGmailAction_(body) {
   const op = String(body.op || '').trim();
+
+  if (op === 'markAllRead') {
+    const unreadThreads = GmailApp.search('in:inbox is:unread', 0, 50);
+    if (unreadThreads.length > 0) {
+      GmailApp.markThreadsRead(unreadThreads);
+    }
+    return { op: op, count: unreadThreads.length };
+  }
+
   const messageId = String(body.messageId || '').trim();
   const threadId = String(body.threadId || '').trim();
 
@@ -1453,11 +1506,18 @@ function executeGmailAction_(body) {
     thread.moveToArchive();
   } else if (op === 'trash') {
     thread.moveToTrash();
+  } else if (op === 'markSpam') {
+    thread.moveToSpam();
   } else if (op === 'applyLabel') {
     const lbName = String(body.labelName || '').trim();
     if (!lbName) throw new Error('缺少 labelName');
     const lb = getOrCreateGmailLabel_(lbName);
     thread.addLabel(lb);
+  } else if (op === 'removeLabel') {
+    const lbName = String(body.labelName || '').trim();
+    if (!lbName) throw new Error('缺少 labelName');
+    const lb = GmailApp.getUserLabelByName(lbName);
+    if (lb) thread.removeLabel(lb);
   } else {
     throw new Error('不支援的 Gmail 操作：' + op);
   }
