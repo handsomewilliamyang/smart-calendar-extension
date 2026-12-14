@@ -8,7 +8,7 @@
   const STORAGE_KEY_SETTINGS = 'smartcal_settings_v1';
   const STORAGE_KEY_CACHE = 'smartcal_cache_v1';
   const STORAGE_KEY_WEATHER_CACHE = 'smartcal_weather_cache_v1';
-  const REQUIRED_GAS_VERSION = '2.4.1';
+  const REQUIRED_GAS_VERSION = '2.5.0';
   const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
   const WEATHER_TTL_MS = 15 * 60 * 1000;
   const MAX_CACHED_MONTHS = 6;
@@ -226,6 +226,7 @@
     backlogCount: document.getElementById('backlogCount'),
     backlogTasksList: document.getElementById('backlogTasksList'),
     postponeOverdueBtn: document.getElementById('postponeOverdueBtn'),
+    monthlyBillSummary: document.getElementById('monthlyBillSummary'),
 
     dayHoverPopover: document.getElementById('dayHoverPopover'),
     toast: document.getElementById('toast'),
@@ -2263,6 +2264,7 @@
       .sort((a, b) => Number(a.completed) - Number(b.completed));
 
     renderNextEventCountdown(dayEvents);
+    renderMonthlyBillSummary();
 
     // Update filter counts
     el.countAll.textContent = String(dayBills.length + dayEvents.length + dayTasks.length);
@@ -2309,6 +2311,102 @@
       el.postponeOverdueBtn.textContent = `逾期 ${overdueCount} 筆全移今天`;
     }
     renderTasksList(backlogTasks, el.backlogTasksList, true);
+  }
+
+  function parseBillAmountNum(raw) {
+    if (!raw) return 0;
+    const n = Number(String(raw).replace(/,/g, '').trim());
+    return isNaN(n) || n < 0 ? 0 : n;
+  }
+
+  function renderMonthlyBillSummary() {
+    if (!el.monthlyBillSummary) return;
+    const ymPrefix = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}-`;
+    const monthBills = getVisibleEvents().filter((ev) => ev.isBill && ev.startDate && ev.startDate.startsWith(ymPrefix));
+    if (monthBills.length === 0) {
+      el.monthlyBillSummary.classList.add('hidden');
+      el.monthlyBillSummary.innerHTML = '';
+      return;
+    }
+
+    const unpaid = monthBills.filter((ev) => !ev.isPaid);
+    const paid = monthBills.filter((ev) => ev.isPaid);
+    const unpaidSum = unpaid.reduce((acc, ev) => acc + parseBillAmountNum(ev.billAmount), 0);
+
+    el.monthlyBillSummary.classList.remove('hidden');
+    el.monthlyBillSummary.classList.toggle('all-paid', unpaid.length === 0);
+
+    const left = document.createElement('span');
+    left.className = 'bill-summary-main';
+    if (unpaid.length > 0) {
+      const amtTxt = unpaidSum > 0 ? ` · 共 NT$${unpaidSum.toLocaleString()}` : '';
+      left.textContent = `💳 ${state.viewMonth + 1} 月待繳 ${unpaid.length} 筆${amtTxt}`;
+    } else {
+      left.textContent = `✅ ${state.viewMonth + 1} 月 ${paid.length} 筆帳單已全數繳清！`;
+    }
+
+    const right = document.createElement('span');
+    right.className = 'bill-summary-meta';
+    right.textContent = unpaid.length > 0
+      ? (paid.length > 0 ? `已繳 ${paid.length} 筆 · 點此查看 ▸` : '點此查看 ▸')
+      : '全部完成';
+
+    el.monthlyBillSummary.replaceChildren(left, right);
+    el.monthlyBillSummary.onclick = () => {
+      const target = unpaid.length > 0
+        ? unpaid.slice().sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+        : monthBills[0];
+      if (target && target.startDate) {
+        state.selectedDateKey = target.startDate;
+        state.activeFilter = 'bills';
+        renderMonthlyCalendar();
+        renderAgenda();
+      }
+    };
+  }
+
+  async function handleToggleBillPaid(ev) {
+    if (!ev) return;
+    const prevPaid = Boolean(ev.isPaid);
+    const prevTitle = ev.title;
+    const prevColor = ev.color;
+    const nextPaid = !prevPaid;
+
+    const baseTitle = String(ev.title || '')
+      .replace(/^(?:✅|💳)\s*/, '')
+      .replace(/^\[(?:已繳|繳費)\]\s*/, '')
+      .trim() || '帳單繳費';
+
+    ev.isPaid = nextPaid;
+    ev.title = nextPaid ? `✅ [已繳] ${baseTitle}` : `💳 [繳費] ${baseTitle}`;
+    ev.color = nextPaid ? '#059669' : '#dc2626';
+
+    renderMonthlyCalendar();
+    renderAgenda();
+
+    if (state.isDemoMode) {
+      showToast(nextPaid ? `✅ 已標記「${baseTitle}」已繳費（示範）` : `↩️ 已恢復「${baseTitle}」待繳狀態（示範）`);
+      return;
+    }
+
+    try {
+      await gasPost({
+        action: 'toggleBillPaid',
+        eventId: ev.id,
+        originalCalendarId: ev.sourceCalendarId || ev.calendarId || '',
+        originalStartIso: ev.startIso || '',
+        paid: nextPaid
+      });
+      await persistCache();
+      showToast(nextPaid ? `✅ 已標記「${baseTitle}」已繳費` : `↩️ 已恢復「${baseTitle}」待繳`);
+    } catch (err) {
+      ev.isPaid = prevPaid;
+      ev.title = prevTitle;
+      ev.color = prevColor;
+      renderMonthlyCalendar();
+      renderAgenda();
+      showToast('更新繳費狀態失敗（請確認 Code.gs 已更新至 v2.5.0）：' + err.message, 4200);
+    }
   }
 
   function renderHolidaysList(holidays) {
@@ -2414,10 +2512,15 @@
     }
     const frag = document.createDocumentFragment();
     bills.forEach((ev) => {
+      const isPaid = Boolean(ev.isPaid);
       const card = document.createElement('article');
-      card.className = 'agenda-card bill-card' + (state.highlightItemId === ev.id ? ' search-highlight' : '');
+      card.className = 'agenda-card bill-card' +
+        (isPaid ? ' is-paid' : '') +
+        (state.highlightItemId === ev.id ? ' search-highlight' : '');
 
-      const cleanTitle = ev.title.replace(/^💳\s*/, '').replace(/^\[繳費\]\s*/, '');
+      const cleanTitle = ev.title
+        .replace(/^(?:✅|💳)\s*/, '')
+        .replace(/^\[(?:已繳|繳費)\]\s*/, '');
       const top = document.createElement('div');
       top.className = 'card-top';
 
@@ -2432,8 +2535,8 @@
       meta.className = 'card-meta';
 
       const badge = document.createElement('span');
-      badge.className = 'bill-badge';
-      badge.textContent = '繳費截止';
+      badge.className = isPaid ? 'bill-badge paid' : 'bill-badge';
+      badge.textContent = isPaid ? '已繳費 ✓' : '繳費截止';
       meta.appendChild(badge);
 
       if (ev.calendarName) {
@@ -2448,7 +2551,7 @@
 
       if (ev.billAmount) {
         const amt = document.createElement('div');
-        amt.className = 'bill-amount';
+        amt.className = 'bill-amount' + (isPaid ? ' paid' : '');
         amt.textContent = `NT$${ev.billAmount}`;
         top.appendChild(amt);
       }
@@ -2459,6 +2562,22 @@
 
       card.appendChild(top);
 
+      // 一鍵「標記已繳費 ✓」與原信連結列
+      const billFoot = document.createElement('div');
+      billFoot.className = 'bill-card-footer';
+
+      if (isEventEditable(ev) || state.isDemoMode) {
+        const paidBtn = document.createElement('button');
+        paidBtn.type = 'button';
+        paidBtn.className = 'bill-paid-toggle-btn' + (isPaid ? ' is-paid' : '');
+        paidBtn.textContent = isPaid ? '✅ 已繳費（點此取消）' : '☐ 標記已繳費';
+        paidBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleToggleBillPaid(ev);
+        });
+        billFoot.appendChild(paidBtn);
+      }
+
       if (ev.gmailUrl) {
         const link = document.createElement('a');
         link.className = 'gmail-link';
@@ -2466,11 +2585,18 @@
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.textContent = '開啟 Gmail 帳單原信 ↗';
-        card.appendChild(link);
+        billFoot.appendChild(link);
+      }
+
+      if (billFoot.childNodes.length > 0) {
+        card.appendChild(billFoot);
       }
 
       if (ev.description) {
-        const cleanDesc = ev.description.replace(/\[bill-msg-id:[^\]]+\]/g, '').trim();
+        const cleanDesc = ev.description
+          .replace(/\[bill-msg-id:[^\]]+\]/g, '')
+          .replace(/\[bill-paid\]/g, '')
+          .trim();
         if (cleanDesc) {
           const isExpanded = state.expandedEventIds.has(ev.id);
           const descEl = document.createElement('div');
@@ -5427,6 +5553,67 @@
       if (prefill.location) el.itemLocationInput.value = String(prefill.location);
       if (prefill.notes) el.itemNotesInput.value = String(prefill.notes);
       updateAddModalFields();
+    },
+    createSnoozeReminder: async ({ mode = 'event', title, date, startTime = '09:00', endTime = '09:30', notes = '' } = {}) => {
+      if (state.isDemoMode) {
+        if (mode === 'task') {
+          state.tasks.push({
+            id: `demo-snooze-${Date.now()}`,
+            taskListId: 'demo-list',
+            taskListTitle: '我的待辦',
+            title,
+            notes,
+            dueDate: date,
+            completed: false
+          });
+        } else {
+          state.events.push({
+            id: `demo-snooze-${Date.now()}`,
+            calendarId: 'demo-primary',
+            calendarName: '主要日曆',
+            color: '#2563eb',
+            title,
+            description: notes,
+            location: '',
+            isAllDay: false,
+            startDate: date,
+            endDate: date,
+            startTime,
+            endTime,
+            isBill: false,
+            isPaid: false
+          });
+        }
+        renderAll();
+        return { ok: true, demo: true };
+      }
+
+      if (mode === 'task' && state.tasksEnabled) {
+        const listId = (state.taskLists[0] && state.taskLists[0].id) || '@default';
+        await gasPost({
+          action: 'createTask',
+          taskListId: listId,
+          title,
+          dueDate: date,
+          notes
+        });
+      } else {
+        await gasPost({
+          action: 'createEvent',
+          title,
+          date,
+          endDate: date,
+          isAllDay: false,
+          startTime,
+          endTime,
+          description: notes,
+          location: '',
+          reminderMinutes: '0',
+          calendarId: state.settings.lastCalendarId || ''
+        });
+      }
+      await syncMonthData({ silent: true });
+      return { ok: true };
     }
   };
 

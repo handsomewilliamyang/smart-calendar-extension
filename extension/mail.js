@@ -44,6 +44,9 @@
     selectedId: null, // 非 null 時顯示整頁完整信件視圖
     detailCache: new Map(), // id -> full detail (LRU max 8)
     bodyMode: 'html', // 'html' | 'text'
+    replyMode: 'reply', // 'reply' | 'replyAll' | 'forward'
+    replyAttachments: [], // [{ name, contentType, size, base64 }]
+    composeAttachments: [],
     isDemoMail: true,
     isSyncing: false,
     lastSyncAt: null,
@@ -98,9 +101,14 @@
     actReadBtn: document.getElementById('mailActReadBtn'),
     actStarBtn: document.getElementById('mailActStarBtn'),
     actArchiveBtn: document.getElementById('mailActArchiveBtn'),
+    actSpamBtn: document.getElementById('mailActSpamBtn'),
     actTrashBtn: document.getElementById('mailActTrashBtn'),
     labelSelect: document.getElementById('mailLabelSelect'),
     actReplyBtn: document.getElementById('mailActReplyBtn'),
+    actForwardBtn: document.getElementById('mailActForwardBtn'),
+    actSnoozeBtn: document.getElementById('mailActSnoozeBtn'),
+    snoozeMenu: document.getElementById('mailSnoozeMenu'),
+    snoozeOpts: Array.from(document.querySelectorAll('.mail-snooze-opt[data-snooze]')),
     actToEventBtn: document.getElementById('mailActToEventBtn'),
     actToTaskBtn: document.getElementById('mailActToTaskBtn'),
     actOpenWebBtn: document.getElementById('mailActOpenWebBtn'),
@@ -110,6 +118,7 @@
     detailAvatar: document.getElementById('mailDetailAvatar'),
     detailFromName: document.getElementById('mailDetailFromName'),
     detailFromEmail: document.getElementById('mailDetailFromEmail'),
+    unsubscribeBtn: document.getElementById('mailUnsubscribeBtn'),
     detailTo: document.getElementById('mailDetailTo'),
     detailDate: document.getElementById('mailDetailDate'),
     detailAttachments: document.getElementById('mailDetailAttachments'),
@@ -124,7 +133,12 @@
 
     replyBox: document.getElementById('mailReplyBox'),
     replyTargetLabel: document.getElementById('mailReplyTargetLabel'),
+    replyModeBtns: Array.from(document.querySelectorAll('.mail-reply-mode-btn[data-reply-mode]')),
+    replyToInput: document.getElementById('mailReplyToInput'),
+    replyCcInput: document.getElementById('mailReplyCcInput'),
     replyTextarea: document.getElementById('mailReplyTextarea'),
+    replyAttachInput: document.getElementById('mailReplyAttachInput'),
+    replyAttachList: document.getElementById('mailReplyAttachList'),
     replyCancelBtn: document.getElementById('mailReplyCancelBtn'),
     replySendBtn: document.getElementById('mailReplySendBtn'),
 
@@ -170,6 +184,8 @@
     composeCcInput: document.getElementById('composeCcInput'),
     composeSubjectInput: document.getElementById('composeSubjectInput'),
     composeBodyInput: document.getElementById('composeBodyInput'),
+    composeAttachInput: document.getElementById('composeAttachInput'),
+    composeAttachList: document.getElementById('composeAttachList'),
     sendComposeBtn: document.getElementById('sendComposeBtn'),
 
     // Settings Tab
@@ -249,8 +265,8 @@
 
   function formatGmailError(err) {
     const raw = (err && err.message) ? String(err.message) : String(err || '');
-    if (/未知的 GET action|未知的 POST action|getMailList|getMailBadge|getAttachment|mailBatchAction|previewSmartClean|runSmartClean/i.test(raw)) {
-      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.4.1 並點「管理部署作業 → 建立新版本 → 部署」';
+    if (/未知的 GET action|未知的 POST action|getMailList|getMailBadge|getAttachment|mailBatchAction|previewSmartClean|runSmartClean|toggleBillPaid/i.test(raw)) {
+      return '請先將 Google Apps Script 的 Code.gs 升級至 v2.5.0 並點「管理部署作業 → 建立新版本 → 部署」';
     }
     return raw;
   }
@@ -597,7 +613,7 @@
         } else {
           renderCleanCount(badgeEl, samplesEl, null);
           if (badgeEl) badgeEl.textContent = '需升級 GAS';
-          if (samplesEl) samplesEl.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.4.1 並「建立新版本」部署';
+          if (samplesEl) samplesEl.textContent = '請先更新 Google Apps Script 的 Code.gs 至 v2.5.0 並「建立新版本」部署';
         }
       };
 
@@ -747,6 +763,9 @@
       mEl.threadHistory.classList.add('hidden');
       mEl.threadHistory.innerHTML = '';
     }
+    if (mEl.snoozeMenu) mEl.snoozeMenu.classList.add('hidden');
+    mailState.replyAttachments = [];
+    renderPendingAttachments(mailState.replyAttachments, mEl.replyAttachList);
     if (mEl.readerView) mEl.readerView.classList.add('hidden');
     if (mEl.listView) mEl.listView.classList.remove('hidden');
     if (mEl.folderBar) mEl.folderBar.classList.remove('hidden');
@@ -947,6 +966,18 @@
     if (mEl.detailSubject) mEl.detailSubject.textContent = src.subject || '(無主旨)';
     if (mEl.detailFromName) mEl.detailFromName.textContent = src.fromName || '(未知寄件者)';
     if (mEl.detailFromEmail) mEl.detailFromEmail.textContent = src.fromEmail ? `<${src.fromEmail}>` : '';
+    if (mEl.unsubscribeBtn) {
+      const unsubUrl = detail && typeof detail.unsubscribeUrl === 'string' && /^https?:\/\//i.test(detail.unsubscribeUrl)
+        ? detail.unsubscribeUrl
+        : '';
+      if (unsubUrl) {
+        mEl.unsubscribeBtn.href = unsubUrl;
+        mEl.unsubscribeBtn.classList.remove('hidden');
+      } else {
+        mEl.unsubscribeBtn.href = '#';
+        mEl.unsubscribeBtn.classList.add('hidden');
+      }
+    }
     if (mEl.detailTo) mEl.detailTo.textContent = src.to ? `收件人：${src.to}` : '';
     if (mEl.detailDate) mEl.detailDate.textContent = formatFullMailDate(src.date);
     if (mEl.actOpenWebBtn) mEl.actOpenWebBtn.href = src.webUrl || 'https://mail.google.com/';
@@ -1241,7 +1272,7 @@
       msg.starred = true;
     } else if (op === 'unstar') {
       msg.starred = false;
-    } else if (op === 'archive' || op === 'trash') {
+    } else if (op === 'archive' || op === 'trash' || op === 'markSpam') {
       if (msg.unread && mailState.unreadCount > 0) mailState.unreadCount--;
       mailState.messages = mailState.messages.filter((m) => m.id !== msg.id);
       mailState.selectedIds.delete(msg.id);
@@ -1261,11 +1292,18 @@
       populateLabelDropdown(msg);
     }
 
+    const isRemovableOp = op === 'trash' || op === 'archive' || op === 'markSpam';
+    const removeLabels = {
+      trash: '🗑️ 已移至垃圾桶',
+      archive: '📦 已封存',
+      markSpam: '🚫 已檢舉為垃圾郵件'
+    };
+
     if (mailState.isDemoMail) {
       await saveMailCache();
       if (!silent) {
-        if (op === 'trash' || op === 'archive') {
-          toast(op === 'trash' ? '🗑️ 已刪除（示範）' : '📦 已封存（示範）', {
+        if (isRemovableOp) {
+          toast(`${removeLabels[op]}（示範）`, {
             duration: 5500,
             actionLabel: '復原',
             onAction: () => undoMoveMessages([{ msg, index: origIndex < 0 ? 0 : origIndex }])
@@ -1289,8 +1327,8 @@
       });
       await saveMailCache();
       if (!silent) {
-        if (op === 'trash' || op === 'archive') {
-          toast(op === 'trash' ? '🗑️ 已移至垃圾桶' : '📦 已封存', {
+        if (isRemovableOp) {
+          toast(removeLabels[op], {
             duration: 5500,
             actionLabel: '復原',
             onAction: () => undoMoveMessages([{ msg, index: origIndex < 0 ? 0 : origIndex }])
@@ -1303,7 +1341,7 @@
     } catch (err) {
       msg.unread = prevUnread;
       msg.starred = prevStar;
-      if ((op === 'trash' || op === 'archive') && !mailState.messages.some((m) => m.id === msg.id)) {
+      if (isRemovableOp && !mailState.messages.some((m) => m.id === msg.id)) {
         const pos = origIndex < 0 ? 0 : Math.min(origIndex, mailState.messages.length);
         mailState.messages.splice(pos, 0, msg);
         if (prevUnread) mailState.unreadCount++;
@@ -1311,6 +1349,83 @@
       renderHeaderAndAccountBar();
       renderMailList();
       toast(`操作失敗：${err.message}`, true);
+    }
+  }
+
+  async function handleSnoozeEmail(preset) {
+    const msg = getSelectedSummary();
+    if (!msg) return;
+    if (mEl.snoozeMenu) mEl.snoozeMenu.classList.add('hidden');
+
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const toKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+    let mode = 'event';
+    let targetDate = '';
+    let startTime = '09:00';
+    let endTime = '09:30';
+    let label = '';
+
+    if (preset === 'tonight') {
+      if (now.getHours() < 19) {
+        targetDate = toKey(now);
+        startTime = '19:00';
+        endTime = '19:30';
+        label = '今晚 19:00';
+      } else {
+        targetDate = toKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+        startTime = '09:00';
+        endTime = '09:30';
+        label = '明天 09:00';
+      }
+    } else if (preset === 'tomorrow') {
+      targetDate = toKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+      startTime = '09:00';
+      endTime = '09:30';
+      label = '明天 09:00';
+    } else if (preset === 'nextMonday') {
+      const dow = now.getDay(); // 0=Sun..6=Sat
+      const addDays = ((8 - dow) % 7) || 7;
+      targetDate = toKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + addDays));
+      startTime = '09:00';
+      endTime = '09:30';
+      label = `下週一（${targetDate.slice(5)}）09:00`;
+    } else if (preset === 'tomorrowTask') {
+      mode = 'task';
+      targetDate = toKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+      label = '明天 Google Tasks 待辦';
+    } else {
+      return;
+    }
+
+    const detail = mailState.detailCache.get(msg.id) || msg;
+    const origIndex = mailState.messages.findIndex((m) => m.id === msg.id);
+    const notes = [
+      `📧 寄件者：${msg.fromName} <${msg.fromEmail}>`,
+      msg.webUrl ? `🔗 原信連結：${msg.webUrl}` : '',
+      '',
+      String(detail.plainBody || msg.snippet || '').slice(0, 320)
+    ].filter(Boolean).join('\n');
+
+    toast(`⏰ 正在排程「${label}」並封存信件…`);
+    try {
+      await bridge().createSnoozeReminder({
+        mode,
+        title: `📬 稍後處理：${msg.subject || '(無主旨)'}`,
+        date: targetDate,
+        startTime,
+        endTime,
+        notes
+      });
+      await performMessageAction(msg, 'archive', { silent: true });
+      toast(`⏰ 已封存並排程於「${label}」提醒處理`, {
+        duration: 5500,
+        actionLabel: '復原信件',
+        onAction: () => undoMoveMessages([{ msg, index: origIndex < 0 ? 0 : origIndex }])
+      });
+    } catch (err) {
+      toast(`稍後處理失敗：${formatGmailError(err)}`, true);
     }
   }
 
@@ -1342,45 +1457,184 @@
     }
   }
 
-  function openReplyBox() {
+  /* ========================================================================
+     6B. 夾帶附件讀取、回覆／全部回覆／轉寄
+     ====================================================================== */
+
+  function readFileAsBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const str = String(reader.result || '');
+        const comma = str.indexOf(',');
+        resolve(comma >= 0 ? str.slice(comma + 1) : str);
+      };
+      reader.onerror = () => reject(new Error(`無法讀取檔案 ${file.name}`));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderPendingAttachments(listArr, containerEl) {
+    if (!containerEl) return;
+    const frag = document.createDocumentFragment();
+    listArr.forEach((att, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'mail-attach-pending-chip';
+      const kb = Math.max(1, Math.round((att.size || 0) / 1024));
+      const label = document.createElement('span');
+      label.textContent = `📎 ${att.name} (${kb} KB)`;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.textContent = '×';
+      rmBtn.title = '移除此附件';
+      rmBtn.addEventListener('click', () => {
+        listArr.splice(idx, 1);
+        renderPendingAttachments(listArr, containerEl);
+      });
+      chip.appendChild(label);
+      chip.appendChild(rmBtn);
+      frag.appendChild(chip);
+    });
+    containerEl.replaceChildren(frag);
+  }
+
+  async function addPendingAttachments(fileList, targetArr, containerEl) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+    const maxFiles = 3;
+    const maxTotalBytes = 6 * 1024 * 1024;
+    let currentBytes = targetArr.reduce((sum, f) => sum + (f.size || 0), 0);
+
+    for (const file of files) {
+      if (targetArr.length >= maxFiles) {
+        toast(`最多可夾帶 ${maxFiles} 個附件`, true);
+        break;
+      }
+      if (currentBytes + file.size > maxTotalBytes) {
+        toast(`「${file.name}」超過 6 MB 總大小上限，已略過`, true);
+        continue;
+      }
+      try {
+        const base64 = await readFileAsBase64(file);
+        targetArr.push({
+          name: file.name,
+          contentType: file.type || 'application/octet-stream',
+          size: file.size,
+          base64
+        });
+        currentBytes += file.size;
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+    renderPendingAttachments(targetArr, containerEl);
+  }
+
+  function setReplyMode(mode) {
+    const valid = ['reply', 'replyAll', 'forward'].includes(mode) ? mode : 'reply';
+    mailState.replyMode = valid;
+    const msg = getSelectedSummary();
+    const detail = msg ? (mailState.detailCache.get(msg.id) || msg) : null;
+
+    if (mEl.replyModeBtns) {
+      mEl.replyModeBtns.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.replyMode === valid);
+      });
+    }
+    if (mEl.replyToInput) {
+      mEl.replyToInput.classList.toggle('hidden', valid !== 'forward');
+    }
+    if (mEl.replyTargetLabel && detail) {
+      if (valid === 'forward') {
+        mEl.replyTargetLabel.textContent = `轉寄主旨：Fwd: ${detail.subject || '(無主旨)'}`;
+      } else if (valid === 'replyAll') {
+        const extra = detail.cc ? ` + Cc: ${detail.cc}` : '';
+        mEl.replyTargetLabel.textContent = `全部回覆給：${detail.fromName}${extra}`;
+      } else {
+        mEl.replyTargetLabel.textContent = `回覆給：${detail.fromName} <${detail.replyTo || detail.fromEmail}>`;
+      }
+    }
+    if (mEl.replySendBtn) {
+      mEl.replySendBtn.textContent = valid === 'forward'
+        ? '立即轉寄'
+        : (valid === 'replyAll' ? '傳送全部回覆' : '傳送回覆');
+    }
+  }
+
+  function openReplyBox(mode = 'reply') {
     const msg = getSelectedSummary();
     if (!msg) return;
-    const detail = mailState.detailCache.get(msg.id) || msg;
-    if (mEl.replyTargetLabel) {
-      mEl.replyTargetLabel.textContent = `回覆給：${detail.fromName} <${detail.replyTo || detail.fromEmail}>`;
-    }
     if (mEl.replyBox) mEl.replyBox.classList.remove('hidden');
-    if (mEl.replyTextarea) mEl.replyTextarea.focus();
+    setReplyMode(mode);
+    if (mode === 'forward' && mEl.replyToInput) {
+      mEl.replyToInput.focus();
+    } else if (mEl.replyTextarea) {
+      mEl.replyTextarea.focus();
+    }
   }
 
   async function handleSendReply() {
     const msg = getSelectedSummary();
     if (!msg) return;
+    const mode = mailState.replyMode || 'reply';
     const text = (mEl.replyTextarea ? mEl.replyTextarea.value : '').trim();
-    if (!text) {
+    const to = (mEl.replyToInput ? mEl.replyToInput.value : '').trim();
+    const cc = (mEl.replyCcInput ? mEl.replyCcInput.value : '').trim();
+
+    if (mode === 'forward') {
+      if (!to) {
+        toast('請輸入轉寄收件人的 Email', true);
+        if (mEl.replyToInput) mEl.replyToInput.focus();
+        return;
+      }
+    } else if (!text) {
       toast('請輸入回覆內容', true);
       return;
     }
+
+    const prevBtnText = mEl.replySendBtn.textContent;
     mEl.replySendBtn.disabled = true;
     mEl.replySendBtn.textContent = '傳送中…';
     try {
+      const attachments = mailState.replyAttachments.map(({ name, contentType, base64 }) => ({ name, contentType, base64 }));
       if (mailState.isDemoMail) {
-        toast('✉️ 示範模式：已模擬傳送回覆');
+        const modeName = mode === 'forward' ? '轉寄' : (mode === 'replyAll' ? '全部回覆' : '回覆');
+        toast(`✉️ 示範模式：已模擬${modeName}${attachments.length ? `（含 ${attachments.length} 個附件）` : ''}`);
       } else {
-        await bridge().gasPost({ action: 'sendMail', replyToMessageId: msg.id, body: text });
-        toast('✅ 已透過 Gmail 傳送回覆');
+        const payload = {
+          action: 'sendMail',
+          mode,
+          cc,
+          body: text,
+          attachments
+        };
+        if (mode === 'forward') {
+          payload.forwardMessageId = msg.id;
+          payload.to = to;
+        } else {
+          payload.replyToMessageId = msg.id;
+        }
+        await bridge().gasPost(payload);
+        const modeName = mode === 'forward' ? '轉寄' : (mode === 'replyAll' ? '全部回覆' : '回覆');
+        toast(`✅ 已透過 Gmail 傳送${modeName}${attachments.length ? `（含 ${attachments.length} 個附件）` : ''}`);
       }
-      mEl.replyTextarea.value = '';
+      if (mEl.replyTextarea) mEl.replyTextarea.value = '';
+      if (mEl.replyToInput) mEl.replyToInput.value = '';
+      if (mEl.replyCcInput) mEl.replyCcInput.value = '';
+      mailState.replyAttachments = [];
+      renderPendingAttachments(mailState.replyAttachments, mEl.replyAttachList);
       mEl.replyBox.classList.add('hidden');
     } catch (err) {
-      toast(`回覆失敗：${err.message}`, true);
+      toast(`傳送失敗：${formatGmailError(err)}`, true);
     } finally {
       mEl.replySendBtn.disabled = false;
-      mEl.replySendBtn.textContent = '傳送回覆';
+      mEl.replySendBtn.textContent = prevBtnText;
     }
   }
 
   function openComposeModal() {
+    mailState.composeAttachments = [];
+    renderPendingAttachments(mailState.composeAttachments, mEl.composeAttachList);
     if (mEl.composeModal) mEl.composeModal.classList.remove('hidden');
     if (mEl.composeToInput) mEl.composeToInput.focus();
   }
@@ -1787,7 +2041,7 @@
     if (mEl.gmailStatusText) {
       const b = bridge();
       if (b && b.isGasConfigured()) {
-        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.4.1 並點上方「🧪 測試 Gmail 收信」）';
+        mEl.gmailStatusText.textContent = '✅ 已偵測到 Google Apps Script 連線（請確認 Code.gs 已升級至 v2.5.0 並點上方「🧪 測試 Gmail 收信」）';
         mEl.gmailStatusText.className = 'helper-text ok';
       } else {
         mEl.gmailStatusText.textContent = 'ℹ️ 請先至「🔗 日曆」分頁填寫 GAS Web App 網址與 API Token，即可自動啟用 Gmail。';
@@ -1919,6 +2173,12 @@
         if (msg) performMessageAction(msg, 'archive');
       });
     }
+    if (mEl.actSpamBtn) {
+      mEl.actSpamBtn.addEventListener('click', () => {
+        const msg = getSelectedSummary();
+        if (msg) performMessageAction(msg, 'markSpam');
+      });
+    }
     if (mEl.actTrashBtn) {
       mEl.actTrashBtn.addEventListener('click', () => {
         const msg = getSelectedSummary();
@@ -1935,7 +2195,32 @@
         performMessageAction(msg, hasLabel ? 'removeLabel' : 'applyLabel', { labelName });
       });
     }
-    if (mEl.actReplyBtn) mEl.actReplyBtn.addEventListener('click', openReplyBox);
+    if (mEl.actReplyBtn) mEl.actReplyBtn.addEventListener('click', () => openReplyBox('reply'));
+    if (mEl.actForwardBtn) mEl.actForwardBtn.addEventListener('click', () => openReplyBox('forward'));
+
+    // 稍後處理（Snooze）選單
+    if (mEl.actSnoozeBtn && mEl.snoozeMenu) {
+      mEl.actSnoozeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        mEl.snoozeMenu.classList.toggle('hidden');
+      });
+      document.addEventListener('click', (e) => {
+        if (
+          mEl.snoozeMenu &&
+          !mEl.snoozeMenu.classList.contains('hidden') &&
+          !mEl.snoozeMenu.contains(e.target) &&
+          e.target !== mEl.actSnoozeBtn
+        ) {
+          mEl.snoozeMenu.classList.add('hidden');
+        }
+      });
+    }
+    mEl.snoozeOpts.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleSnoozeEmail(btn.dataset.snooze);
+      });
+    });
 
     if (mEl.actToEventBtn) {
       mEl.actToEventBtn.addEventListener('click', () => {
@@ -1993,7 +2278,23 @@
       });
     }
 
-    if (mEl.replyCancelBtn) mEl.replyCancelBtn.addEventListener('click', () => mEl.replyBox.classList.add('hidden'));
+    // 回覆 / 全部回覆 / 轉寄模式切換與附件挑選
+    mEl.replyModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => setReplyMode(btn.dataset.replyMode));
+    });
+    if (mEl.replyAttachInput) {
+      mEl.replyAttachInput.addEventListener('change', async (e) => {
+        await addPendingAttachments(e.target.files, mailState.replyAttachments, mEl.replyAttachList);
+        e.target.value = '';
+      });
+    }
+    if (mEl.replyCancelBtn) {
+      mEl.replyCancelBtn.addEventListener('click', () => {
+        mEl.replyBox.classList.add('hidden');
+        mailState.replyAttachments = [];
+        renderPendingAttachments(mailState.replyAttachments, mEl.replyAttachList);
+      });
+    }
     if (mEl.replySendBtn) mEl.replySendBtn.addEventListener('click', handleSendReply);
 
     // 智慧整理彈窗
@@ -2018,12 +2319,20 @@
     }
 
     // 撰寫新信彈窗
-    const closeCompose = () => mEl.composeModal && mEl.composeModal.classList.add('hidden');
+    const closeCompose = () => {
+      if (mEl.composeModal) mEl.composeModal.classList.add('hidden');
+    };
     if (mEl.closeComposeModalBtn) mEl.closeComposeModalBtn.addEventListener('click', closeCompose);
     if (mEl.cancelComposeBtn) mEl.cancelComposeBtn.addEventListener('click', closeCompose);
     if (mEl.composeModal) {
       mEl.composeModal.addEventListener('click', (e) => {
         if (e.target === mEl.composeModal) closeCompose();
+      });
+    }
+    if (mEl.composeAttachInput) {
+      mEl.composeAttachInput.addEventListener('change', async (e) => {
+        await addPendingAttachments(e.target.files, mailState.composeAttachments, mEl.composeAttachList);
+        e.target.value = '';
       });
     }
     if (mEl.composeForm) {
@@ -2035,19 +2344,36 @@
         const body = mEl.composeBodyInput.value.trim();
         if (!to || !body) return;
 
+        const attachments = mailState.composeAttachments.map(({ name, contentType, base64 }) => ({
+          name,
+          contentType,
+          base64
+        }));
+
         mEl.sendComposeBtn.disabled = true;
         mEl.sendComposeBtn.textContent = '寄出中…';
         try {
           if (mailState.isDemoMail) {
             toast('✉️ 示範模式：已模擬透過 Gmail 寄出信件');
           } else {
-            await bridge().gasPost({ action: 'sendMail', to, cc, subject, body });
-            toast('✅ 已透過 Gmail 寄出信件');
+            await bridge().gasPost({
+              action: 'sendMail',
+              mode: 'compose',
+              to,
+              cc,
+              subject,
+              body,
+              attachments
+            });
+            const attachHint = attachments.length ? `（含 ${attachments.length} 個附件）` : '';
+            toast(`✅ 已透過 Gmail 寄出信件${attachHint}`);
           }
           mEl.composeForm.reset();
+          mailState.composeAttachments = [];
+          renderPendingAttachments(mailState.composeAttachments, mEl.composeAttachList);
           closeCompose();
         } catch (err) {
-          toast(`寄信失敗：${err.message}`, true);
+          toast(`寄信失敗：${formatGmailError(err)}`, true);
         } finally {
           mEl.sendComposeBtn.disabled = false;
           mEl.sendComposeBtn.textContent = '寄出信件';
@@ -2069,7 +2395,7 @@
         try {
           const res = await b.gasGet({ action: 'getMailList', limit: 3, folder: 'inbox' });
           const lbCount = Array.isArray(res.userLabels) ? res.userLabels.length : 0;
-          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.4.1'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
+          mEl.gmailStatusText.textContent = `✅ Gmail 連線正常（${res.email || '已授權'} · Code.gs v${res.apiVersion || '2.5.0'} · 未讀 ${res.unreadCount || 0} 封 · ${lbCount} 個 Gmail 標籤）`;
           mEl.gmailStatusText.className = 'helper-text ok';
         } catch (err) {
           mEl.gmailStatusText.textContent = `❌ ${formatGmailError(err)}`;
@@ -2085,6 +2411,10 @@
         if (e.key === '2') { e.preventDefault(); setAppView('mail'); return; }
       }
       if (e.key === 'Escape') {
+        if (mEl.snoozeMenu && !mEl.snoozeMenu.classList.contains('hidden')) {
+          mEl.snoozeMenu.classList.add('hidden');
+          return;
+        }
         if (mEl.cleanModal && !mEl.cleanModal.classList.contains('hidden')) {
           closeClean();
           return;

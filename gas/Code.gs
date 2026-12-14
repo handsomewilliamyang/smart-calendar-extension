@@ -17,7 +17,7 @@
  * 5. 複製部署後的網頁應用程式網址 (https://script.google.com/macros/s/.../exec) 貼到 Chrome 插件設定即可！
  */
 
-const API_VERSION = '2.4.1';
+const API_VERSION = '2.5.0';
 
 const CONFIG = {
   // 請改成你自己的專屬密鑰（並與 Chrome 插件設定一致）
@@ -224,6 +224,11 @@ function doPost(e) {
       return jsonResponse_({ ok: true });
     }
 
+    if (action === 'toggleBillPaid') {
+      const updated = toggleCalendarBillPaid_(body);
+      return jsonResponse_({ ok: true, event: updated });
+    }
+
     if (action === 'createTask') {
       const created = createGoogleTask_(body);
       return jsonResponse_({ ok: true, task: created });
@@ -395,7 +400,12 @@ function getCalendarEvents_(startStr, endStr) {
         if (endDateKey < startDateKey) endDateKey = startDateKey;
       }
 
+      const isPaid =
+        title.indexOf('[已繳]') !== -1 ||
+        desc.indexOf('[bill-paid]') !== -1;
+
       const isBill =
+        isPaid ||
         title.indexOf('[繳費]') !== -1 ||
         title.indexOf('💳') !== -1 ||
         desc.indexOf('[bill-msg-id:') !== -1 ||
@@ -421,7 +431,7 @@ function getCalendarEvents_(startStr, endStr) {
 
       // 優先採用單一事件自訂顏色，否則沿用所屬日曆的原始顏色
       const evColorId = ev.getColor() || '';
-      const resolvedColor = resolveEventColorHex_(evColorId, effectiveCalColor, isBill);
+      const resolvedColor = resolveEventColorHex_(evColorId, effectiveCalColor, isBill, isPaid);
 
       // 僅對可寫入日曆讀取 isRecurring，並僅對未來／進行中非全天事件讀取提醒，大幅減少 GAS RPC 次數
       let isRecurring = false;
@@ -464,6 +474,7 @@ function getCalendarEvents_(startStr, endStr) {
         isRecurring: isRecurring,
         popupReminders: popupReminders,
         isBill: isBill,
+        isPaid: isPaid,
         isBirthday: isBirthday,
         billAmount: amountMatch ? amountMatch[1] : null,
         gmailUrl: gmailMatch ? gmailMatch[0] : null
@@ -528,7 +539,10 @@ const GOOGLE_EVENT_COLOR_MAP = {
   '11': '#d50000'  // 番茄紅 Tomato
 };
 
-function resolveEventColorHex_(eventColorId, calendarHex, isBill) {
+function resolveEventColorHex_(eventColorId, calendarHex, isBill, isPaid) {
+  if (isPaid) {
+    return '#059669';
+  }
   if (eventColorId && GOOGLE_EVENT_COLOR_MAP[String(eventColorId)]) {
     return GOOGLE_EVENT_COLOR_MAP[String(eventColorId)];
   }
@@ -814,6 +828,39 @@ function deleteCalendarEvent_(payload) {
   const origCalId = payload.originalCalendarId || payload.calendarId || '';
   const found = findCalendarEventInstance_(origCalId, payload.eventId, payload.originalStartIso);
   found.ev.deleteEvent();
+}
+
+function toggleCalendarBillPaid_(payload) {
+  const origCalId = payload.originalCalendarId || payload.calendarId || '';
+  const found = findCalendarEventInstance_(origCalId, payload.eventId, payload.originalStartIso);
+  const ev = found.ev;
+  const paid = Boolean(payload.paid);
+
+  const rawTitle = String(ev.getTitle() || '').trim();
+  const baseTitle = rawTitle
+    .replace(/^(?:✅|💳)\s*/, '')
+    .replace(/^\[(?:已繳|繳費)\]\s*/, '')
+    .trim() || '帳單繳費';
+
+  const nextTitle = paid ? ('✅ [已繳] ' + baseTitle) : (CONFIG.BILL_TITLE_PREFIX + baseTitle);
+  ev.setTitle(nextTitle);
+
+  let desc = String(ev.getDescription() || '').replace(/\n?\[bill-paid\]/g, '').trim();
+  if (paid) {
+    desc = desc ? (desc + '\n[bill-paid]') : '[bill-paid]';
+  }
+  ev.setDescription(desc);
+
+  try {
+    ev.setColor(paid ? CalendarApp.EventColor.GREEN : CalendarApp.EventColor.RED);
+  } catch (e) {}
+
+  return {
+    id: ev.getId(),
+    title: nextTitle,
+    isPaid: paid,
+    color: paid ? '#059669' : '#dc2626'
+  };
 }
 
 function getTargetBillCalendar_() {
@@ -1533,6 +1580,8 @@ function getGmailDetail_(messageId) {
     });
   } catch (e) {}
 
+  const unsubscribeUrl = extractUnsubscribeUrl_(msg, htmlBody);
+
   return {
     id: currentId,
     threadId: thread.getId(),
@@ -1552,8 +1601,37 @@ function getGmailDetail_(messageId) {
     htmlBody: htmlBody,
     attachments: attachments,
     threadMessages: threadMessages,
+    unsubscribeUrl: unsubscribeUrl,
     webUrl: 'https://mail.google.com/mail/u/0/#inbox/' + thread.getId()
   };
+}
+
+function extractUnsubscribeUrl_(msg, htmlBody) {
+  try {
+    const header = String(msg.getHeader('List-Unsubscribe') || '');
+    if (header) {
+      const httpsMatch = header.match(/<\s*(https?:\/\/[^>\s]+)\s*>/i);
+      if (httpsMatch && httpsMatch[1]) {
+        return httpsMatch[1];
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const html = String(htmlBody || '');
+    if (html) {
+      const linkRx = /<a\b[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]{0,120}?)<\/a>/gi;
+      let m;
+      while ((m = linkRx.exec(html)) !== null) {
+        const label = m[2].replace(/<[^>]+>/g, '').trim();
+        if (/取消訂閱|退訂|不再接收|unsubscribe|opt[\s-]?out/i.test(label)) {
+          return m[1].replace(/&amp;/g, '&');
+        }
+      }
+    }
+  } catch (e) {}
+
+  return '';
 }
 
 function getGmailAttachment_(messageId, index) {
@@ -1684,31 +1762,86 @@ function executeGmailBatchAction_(body) {
   return { op: op, count: threads.length };
 }
 
+function decodeAttachmentsPayload_(rawList) {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  const blobs = [];
+  let totalBytes = 0;
+  const maxTotal = 6 * 1024 * 1024; // 6 MB 上限
+  rawList.slice(0, 3).forEach(function (item) {
+    if (!item || !item.base64) return;
+    const bytes = Utilities.base64Decode(String(item.base64));
+    totalBytes += bytes.length;
+    if (totalBytes > maxTotal) {
+      throw new Error('附件總大小超過 6 MB 上限');
+    }
+    blobs.push(
+      Utilities.newBlob(
+        bytes,
+        String(item.contentType || 'application/octet-stream'),
+        String(item.name || 'attachment')
+      )
+    );
+  });
+  return blobs;
+}
+
 function sendGmailMessage_(body) {
   const to = String(body.to || '').trim();
   const cc = String(body.cc || '').trim();
   const subject = String(body.subject || '').trim();
   const textBody = String(body.body || '').trim();
+  const mode = String(body.mode || '').trim();
   const replyToMessageId = String(body.replyToMessageId || '').trim();
+  const forwardMessageId = String(body.forwardMessageId || '').trim();
+  const attachments = decodeAttachmentsPayload_(body.attachments);
+
+  const opts = {};
+  if (cc) opts.cc = cc;
+  if (attachments.length > 0) opts.attachments = attachments;
+
+  // 1. 轉寄（Forward）
+  if (mode === 'forward' || forwardMessageId) {
+    const targetId = forwardMessageId || replyToMessageId;
+    if (!targetId) throw new Error('缺少要轉寄的原信件 ID');
+    if (!to) throw new Error('請輸入轉寄對象的 Email');
+    const orig = GmailApp.getMessageById(targetId);
+    if (!orig) throw new Error('找不到要轉寄的原信件');
+
+    if (textBody) {
+      const origPlain = (orig.getPlainBody() || '').slice(0, 20000);
+      const origDate = orig.getDate() ? Utilities.formatDate(orig.getDate(), Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm') : '';
+      opts.body =
+        textBody +
+        '\n\n---------- 轉寄的郵件 ----------\n' +
+        '寄件者：' + (orig.getFrom() || '') + '\n' +
+        '日期：' + origDate + '\n' +
+        '主旨：' + (orig.getSubject() || '(無主旨)') + '\n\n' +
+        origPlain;
+    }
+    orig.forward(to, opts);
+    return { sent: true, mode: 'forward' };
+  }
 
   if (!textBody) {
     throw new Error('信件內容不能為空');
   }
 
+  // 2. 回覆／全部回覆（Reply / Reply All）
   if (replyToMessageId) {
     const orig = GmailApp.getMessageById(replyToMessageId);
     if (!orig) throw new Error('找不到要回覆的原信件');
-    const opts = {};
-    if (cc) opts.cc = cc;
+    if (mode === 'replyAll' || body.replyAll) {
+      orig.replyAll(textBody, opts);
+      return { sent: true, mode: 'replyAll' };
+    }
     orig.reply(textBody, opts);
     return { sent: true, mode: 'reply' };
   }
 
+  // 3. 撰寫新信（Compose）
   if (!to) {
     throw new Error('請輸入收件人 Email');
   }
-  const opts = {};
-  if (cc) opts.cc = cc;
   GmailApp.sendEmail(to, subject || '(無主旨)', textBody, opts);
   return { sent: true, mode: 'compose' };
 }

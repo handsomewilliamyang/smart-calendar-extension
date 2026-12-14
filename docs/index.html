@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Calendar 智慧月曆 & Gmail 收件匣</title>
   <meta name="description" content="整合 Google 行事曆、Gmail 收件匣與智慧整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
-  <link rel="stylesheet" href="sidepanel.css?v=2.4.1" />
+  <link rel="stylesheet" href="sidepanel.css?v=2.5.0" />
 </head>
 <body>
   <div id="app" class="app-shell" data-view="calendar">
@@ -152,7 +152,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.4.1</strong>，更新部署後可啟用背景即時紅點、附件下載、討論串與信用卡對帳單整理</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.5.0</strong>，更新部署後可啟用背景即時紅點、附件下載、討論串與信用卡對帳單整理</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -202,6 +202,9 @@
         <button class="filter-pill" data-filter="events" role="tab" aria-selected="false">行程 <span id="countEvents" class="pill-count">0</span></button>
         <button class="filter-pill" data-filter="tasks" role="tab" aria-selected="false">Tasks <span id="countTasks" class="pill-count">0</span></button>
       </div>
+
+      <!-- 本月帳單待繳總金額統計條（有帳單時顯示，點擊跳至最近待繳日） -->
+      <button id="monthlyBillSummary" class="monthly-bill-summary hidden" type="button" title="點擊跳至本月最近一筆待繳帳單"></button>
 
       <!-- 可捲動的詳細內容區 -->
       <div id="agendaScroll" class="agenda-scroll">
@@ -347,11 +350,22 @@
             <button type="button" id="mailActReadBtn" class="mail-mini-btn" title="切換已讀/未讀">● 標未讀</button>
             <button type="button" id="mailActStarBtn" class="mail-mini-btn" title="加星號/取消星號">☆ 星號</button>
             <button type="button" id="mailActArchiveBtn" class="mail-mini-btn" title="封存">📦 封存</button>
+            <button type="button" id="mailActSpamBtn" class="mail-mini-btn danger" title="檢舉為垃圾郵件">🚫 垃圾</button>
             <button type="button" id="mailActTrashBtn" class="mail-mini-btn danger" title="刪除至垃圾桶">🗑️</button>
             <select id="mailLabelSelect" class="mail-label-select hidden" aria-label="套用 Gmail 標籤" title="套用 Gmail 原生標籤">
               <option value="">🏷️ 標籤…</option>
             </select>
-            <button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆此信">↩ 回覆</button>
+            <button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆／全部回覆此信">↩ 回覆</button>
+            <button type="button" id="mailActForwardBtn" class="mail-mini-btn" title="轉寄此信">↪ 轉寄</button>
+            <div class="mail-snooze-wrap">
+              <button type="button" id="mailActSnoozeBtn" class="mail-mini-btn" title="封存並排程稍後處理提醒">⏰ 稍後</button>
+              <div id="mailSnoozeMenu" class="mail-snooze-menu hidden" role="menu">
+                <button type="button" class="mail-snooze-opt" data-snooze="tonight"><span>🌙 今晚 19:00</span><span>日曆提醒</span></button>
+                <button type="button" class="mail-snooze-opt" data-snooze="tomorrow"><span>🌅 明天 09:00</span><span>日曆提醒</span></button>
+                <button type="button" class="mail-snooze-opt" data-snooze="nextMonday"><span>📅 下週一 09:00</span><span>日曆提醒</span></button>
+                <button type="button" class="mail-snooze-opt" data-snooze="tomorrowTask"><span>✅ 明天待辦</span><span>Tasks</span></button>
+              </div>
+            </div>
             <button type="button" id="mailActToEventBtn" class="mail-mini-btn" title="自動擷取日期時間與連結轉成 Google 日曆行程">📅 轉行程</button>
             <button type="button" id="mailActToTaskBtn" class="mail-mini-btn" title="轉成 Google Tasks 待辦">✅ 轉待辦</button>
             <a id="mailActOpenWebBtn" class="mail-mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="在 Gmail 網頁版開啟">↗</a>
@@ -371,6 +385,7 @@
                   <div class="mail-detail-from-line">
                     <strong id="mailDetailFromName">寄件者</strong>
                     <span id="mailDetailFromEmail" class="mail-detail-email"></span>
+                    <a id="mailUnsubscribeBtn" class="mail-unsub-btn hidden" href="#" target="_blank" rel="noopener noreferrer" title="開啟官方取消訂閱頁面">🔕 退訂電子報</a>
                   </div>
                   <div class="mail-detail-sub-line">
                     <span id="mailDetailTo" class="mail-detail-to"></span>
@@ -400,12 +415,28 @@
               <pre id="mailPlainBody" class="mail-plain-body hidden"></pre>
             </div>
 
-            <!-- 快速回覆區 -->
+            <!-- 快速回覆／全部回覆／轉寄＋夾帶附件區 -->
             <div id="mailReplyBox" class="mail-reply-box hidden">
               <div class="mail-reply-head">
                 <span id="mailReplyTargetLabel">回覆給：</span>
+                <div class="mail-reply-mode-tabs" role="tablist" aria-label="回覆模式">
+                  <button type="button" id="mailReplyModeReplyBtn" class="mail-reply-mode-btn active" data-reply-mode="reply">回覆</button>
+                  <button type="button" id="mailReplyModeAllBtn" class="mail-reply-mode-btn" data-reply-mode="replyAll">全部回覆</button>
+                  <button type="button" id="mailReplyModeFwdBtn" class="mail-reply-mode-btn" data-reply-mode="forward">轉寄</button>
+                </div>
               </div>
-              <textarea id="mailReplyTextarea" rows="4" placeholder="輸入回覆內容…"></textarea>
+              <div class="mail-reply-fields">
+                <input id="mailReplyToInput" type="email" class="mail-reply-input hidden" placeholder="轉寄收件人 Email（必填，例如 friend@example.com）" />
+                <input id="mailReplyCcInput" type="text" class="mail-reply-input" placeholder="副本 Cc（選填，多筆可用逗號隔開）" />
+              </div>
+              <textarea id="mailReplyTextarea" rows="4" placeholder="輸入回覆內容（轉寄時可留空直接轉寄原信）…"></textarea>
+              <div class="mail-attach-picker-row">
+                <label class="mail-attach-pick-btn">
+                  <input id="mailReplyAttachInput" type="file" multiple class="hidden" />
+                  <span>📎 夾帶附件（最多 3 個 / 6MB）</span>
+                </label>
+                <div id="mailReplyAttachList" class="mail-attach-pending-list"></div>
+              </div>
               <div class="mail-reply-footer">
                 <button type="button" id="mailReplyCancelBtn" class="secondary-btn">取消</button>
                 <button type="button" id="mailReplySendBtn" class="primary-btn">傳送回覆</button>
@@ -574,6 +605,13 @@
           <div class="field">
             <label for="composeBodyInput">內容</label>
             <textarea id="composeBodyInput" rows="6" required placeholder="輸入信件內容…"></textarea>
+          </div>
+          <div class="mail-attach-picker-row">
+            <label class="mail-attach-pick-btn">
+              <input id="composeAttachInput" type="file" multiple class="hidden" />
+              <span>📎 夾帶附件（最多 3 個 / 6MB）</span>
+            </label>
+            <div id="composeAttachList" class="mail-attach-pending-list"></div>
           </div>
           <div class="modal-footer">
             <button type="button" id="cancelComposeBtn" class="secondary-btn">取消</button>
@@ -800,7 +838,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.4.1</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.5.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1077,7 +1115,7 @@
             </div>
             <p id="mailGmailStatusText" class="helper-text"></p>
             <details class="mail-setup-tip">
-              <summary>如何升級 Google Apps Script 至 v2.4.1（1 分鐘）</summary>
+              <summary>如何升級 Google Apps Script 至 v2.5.0（1 分鐘）</summary>
               <ol>
                 <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
                 <li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
@@ -1105,7 +1143,7 @@
     </div>
   </div>
 
-  <script src="sidepanel.js?v=2.4.1"></script>
-  <script src="mail.js?v=2.4.1"></script>
+  <script src="sidepanel.js?v=2.5.0"></script>
+  <script src="mail.js?v=2.5.0"></script>
 </body>
 </html>

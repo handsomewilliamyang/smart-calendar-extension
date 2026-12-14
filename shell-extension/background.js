@@ -238,7 +238,7 @@ async function updateBadgeAndReminders() {
   for (const ev of allEvents) {
     const startKey = ev.startDate;
     const endKey = ev.endDate || ev.startDate;
-    if (ev.isBill && startKey >= todayKey && startKey <= billEndKey) {
+    if (ev.isBill && !ev.isPaid && startKey >= todayKey && startKey <= billEndKey) {
       urgentBillSoon = true;
     }
     if (todayKey >= startKey && todayKey <= endKey) {
