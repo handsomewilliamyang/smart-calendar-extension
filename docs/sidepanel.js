@@ -2024,6 +2024,10 @@
   function renderMonthlyCalendar() {
     hideDayHoverPopover();
     el.monthTitle.textContent = `${state.viewYear}年 ${state.viewMonth + 1}月`;
+    if (el.openGoogleCalBtn) {
+      el.openGoogleCalBtn.href = `https://calendar.google.com/calendar/u/0/r/month/${state.viewYear}/${state.viewMonth + 1}/1`;
+      el.openGoogleCalBtn.title = `開啟 Google 日曆 ${state.viewYear}年${state.viewMonth + 1}月（月檢視）`;
+    }
 
     const weekStart = Number(state.settings.weekStartsOn) || 0;
     if (renderedWeekStart !== weekStart) {
@@ -2218,8 +2222,8 @@
     el.selectedDateTitle.textContent = `${selectedDt.getMonth() + 1}月 ${selectedDt.getDate()}日 週${weekdayName}`;
 
     if (el.openGoogleCalBtn) {
-      el.openGoogleCalBtn.href = `https://calendar.google.com/calendar/u/0/r/day/${selectedDt.getFullYear()}/${selectedDt.getMonth() + 1}/${selectedDt.getDate()}`;
-      el.openGoogleCalBtn.title = `在 Google 日曆開啟 ${selectedDt.getMonth() + 1}/${selectedDt.getDate()}`;
+      el.openGoogleCalBtn.href = `https://calendar.google.com/calendar/u/0/r/month/${state.viewYear}/${state.viewMonth + 1}/1`;
+      el.openGoogleCalBtn.title = `在 Google 日曆開啟 ${state.viewYear}年${state.viewMonth + 1}月（月檢視）`;
     }
 
     // Relative badge
@@ -5071,9 +5075,21 @@
     }
     if (el.remoteSearchBtn) el.remoteSearchBtn.addEventListener('click', runRemoteSearch);
 
-    el.refreshBtn.addEventListener('click', () => {
-      fetchWeather(true);
-      syncMonthData(true);
+    el.refreshBtn.addEventListener('click', async () => {
+      el.refreshBtn.classList.add('spinning');
+      try {
+        fetchWeather(true);
+        await syncMonthData(true);
+        if (!state.isDemoMode) {
+          const billRes = await gasPost({ action: 'syncBills' }).catch(() => null);
+          if (billRes && billRes.addedCount > 0) {
+            showToast(`同步完成 · 新掃描到 ${billRes.addedCount} 筆帳單已收入 Tasks · Limited`, 3800);
+            await syncMonthData({ silent: true });
+          }
+        }
+      } finally {
+        el.refreshBtn.classList.remove('spinning');
+      }
     });
 
     if (el.popoutWinBtn) {
@@ -5084,7 +5100,9 @@
       });
     }
 
-    el.scanBillsBtn.addEventListener('click', triggerGmailBillScan);
+    if (el.scanBillsBtn) {
+      el.scanBillsBtn.addEventListener('click', triggerGmailBillScan);
+    }
 
     // 設定分頁頁籤切換 (#11)
     el.settingsTabBtns.forEach((btn) => {

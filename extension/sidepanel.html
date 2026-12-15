@@ -44,14 +44,21 @@
         </div>
 
         <div class="header-actions">
-          <!-- 日曆模式：極簡 3 顆圓形按鈕（搜尋 / 同步 / 設定） -->
+          <!-- 日曆模式：極簡 4 顆圓形按鈕（搜尋 / Google 日曆月檢視 / 同步＋掃描帳單 / 設定） -->
           <button id="openSearchBtn" class="icon-btn cal-only-action" title="搜尋行程、帳單與待辦 (/)" aria-label="搜尋">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="9" cy="9" r="5.5"/>
               <path d="M13.2 13.2 17 17"/>
             </svg>
           </button>
-          <button id="refreshBtn" class="icon-btn cal-only-action" title="重新同步行程、待辦與天氣 (R)" aria-label="重新同步">
+          <a id="openGoogleCalBtn" class="icon-btn cal-only-action" href="https://calendar.google.com/calendar/u/0/r/month" target="_blank" rel="noopener noreferrer" title="開啟 Google 日曆（月檢視）" aria-label="開啟 Google 日曆月檢視">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4.5" width="14" height="12.5" rx="2"/>
+              <path d="M6.5 2.5v3M13.5 2.5v3M3 8.5h14"/>
+              <path d="M11.5 11.5h2.5v2.5M14 11.5l-3.2 3.2"/>
+            </svg>
+          </a>
+          <button id="refreshBtn" class="icon-btn cal-only-action" title="同步行程、待辦、天氣並掃描 Gmail 新帳單 (R)" aria-label="同步並掃描帳單">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
               <path d="M16.5 3.5v3.5H13"/>
@@ -894,7 +901,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.1</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.2</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1026,9 +1033,8 @@
 
             <div class="settings-btn-row">
               <button id="testConnBtn" type="button" class="secondary-btn">測試連線</button>
-              <button id="scanBillsBtn" type="button" class="secondary-btn">💳 掃描 Gmail 帳單</button>
+              <button id="scanBillsBtn" type="button" class="secondary-btn">💳 立即掃描 Gmail 帳單</button>
               <button id="manualScanBillsBtn" type="button" class="secondary-btn hidden">立即掃描 Gmail 帳單</button>
-              <a id="openGoogleCalBtn" class="secondary-btn" href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;">📅 開啟 Google 日曆 ↗</a>
             </div>
             <p id="connFeedback" class="helper-text"></p>
 
