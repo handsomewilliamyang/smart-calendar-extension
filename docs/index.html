@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Calendar 智慧月曆 & Gmail 收件匣</title>
   <meta name="description" content="整合 Google 行事曆、Gmail 收件匣與智慧整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
-  <link rel="stylesheet" href="sidepanel.css?v=3.1.0" />
+  <link rel="stylesheet" href="sidepanel.css?v=3.1.1" />
 </head>
 <body>
   <div id="app" class="app-shell" data-view="calendar">
@@ -44,34 +44,21 @@
         </div>
 
         <div class="header-actions">
-          <!-- 日曆模式專用按鈕 -->
+          <!-- 日曆模式：極簡 3 顆圓形按鈕（搜尋 / 同步 / 設定） -->
           <button id="openSearchBtn" class="icon-btn cal-only-action" title="搜尋行程、帳單與待辦 (/)" aria-label="搜尋">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="9" cy="9" r="5.5"/>
               <path d="M13.2 13.2 17 17"/>
             </svg>
           </button>
-          <a id="openGoogleCalBtn" class="icon-btn cal-only-action" href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" title="直接開啟 Google 日曆" aria-label="開啟 Google 日曆">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4.5" width="14" height="12.5" rx="2"/>
-              <path d="M6.5 2.5v3M13.5 2.5v3M3 8.5h14"/>
-              <path d="M11.5 11.5h2.5v2.5M14 11.5l-3.2 3.2"/>
-            </svg>
-          </a>
-          <button id="scanBillsBtn" class="icon-btn cal-only-action" title="掃描 Gmail 帳單並自動寫入日曆" aria-label="掃描 Gmail 帳單">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="2.5" y="4.5" width="15" height="11" rx="2"/>
-              <path d="M3.5 6l6.5 4.8L16.5 6"/>
-            </svg>
-          </button>
-          <button id="refreshBtn" class="icon-btn cal-only-action" title="重新同步行程、待辦與天氣" aria-label="重新同步">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <button id="refreshBtn" class="icon-btn cal-only-action" title="重新同步行程、待辦與天氣 (R)" aria-label="重新同步">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
               <path d="M16.5 3.5v3.5H13"/>
             </svg>
           </button>
 
-          <!-- 郵件模式專用按鈕（與日曆互斥，零重複圖示） -->
+          <!-- 郵件模式：整理膠囊 + 極簡 3 顆圓形按鈕（搜尋 / 同步 / 設定） -->
           <button type="button" id="mailSmartCleanBtn" class="mail-clean-pill-btn mail-only-action" title="掃描並一鍵智慧整理收件匣（保單歸檔、信用卡對帳單、逾期舊信與促銷）">
             <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 2.2 10.6 6.4 14.8 8 10.6 9.6 9 13.8 7.4 9.6 3.2 8 7.4 6.4 9 2.2Z"/>
@@ -79,40 +66,22 @@
             </svg>
             <span>整理</span>
           </button>
-          <button type="button" id="mailToggleSearchBtn" class="icon-btn mail-only-action" title="搜尋 Gmail 信件" aria-label="搜尋信件">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" id="mailToggleSearchBtn" class="icon-btn mail-only-action" title="搜尋 Gmail 信件 (/)" aria-label="搜尋信件">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="9" cy="9" r="5.5"/>
               <path d="M13.2 13.2 17 17"/>
             </svg>
           </button>
-          <button type="button" id="mailMarkAllReadBtn" class="icon-btn mail-only-action" title="將收件匣未讀信全部標為已讀" aria-label="全部標為已讀">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2.8 10.5l3.2 3.2 6.8-7"/>
-              <path d="M9.8 13.7l7.4-7.4"/>
-            </svg>
-          </button>
           <button type="button" id="mailSyncBtn" class="icon-btn mail-only-action" title="重新同步 Gmail" aria-label="同步郵件">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
               <path d="M16.5 3.5v3.5H13"/>
             </svg>
           </button>
-          <button type="button" id="mailOpenSidePanelBtn" class="icon-btn mail-only-action hidden" title="在 Chrome 側邊欄寬版看信" aria-label="側邊欄看信">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="2.5" y="3.5" width="15" height="13" rx="2"/>
-              <path d="M12.5 3.5v13"/>
-            </svg>
-          </button>
 
-          <!-- 共用按鈕 -->
-          <button id="popoutWinBtn" class="icon-btn hidden" title="彈出可自由拖拉大小的獨立視窗" aria-label="彈出獨立視窗">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4.5" width="14" height="11.5" rx="2"/>
-              <path d="M10 12.5V8M7.5 10.2 10 7.7l2.5 2.5"/>
-            </svg>
-          </button>
+          <!-- 共用：設定 -->
           <button id="settingsBtn" class="icon-btn" title="連線、外觀與偏好設定" aria-label="設定">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="10" cy="10" r="2.7"/>
               <path d="M16.2 12.1a1.3 1.3 0 0 0 .26 1.43l.05.05a1.55 1.55 0 1 1-2.2 2.2l-.05-.05a1.3 1.3 0 0 0-1.43-.26 1.3 1.3 0 0 0-.78 1.19v.14a1.55 1.55 0 1 1-3.1 0v-.07a1.3 1.3 0 0 0-.85-1.19 1.3 1.3 0 0 0-1.43.26l-.05.05a1.55 1.55 0 1 1-2.2-2.2l.05-.05a1.3 1.3 0 0 0 .26-1.43 1.3 1.3 0 0 0-1.19-.78h-.14a1.55 1.55 0 1 1 0-3.1h.07a1.3 1.3 0 0 0 1.19-.85 1.3 1.3 0 0 0-.26-1.43l-.05-.05a1.55 1.55 0 1 1 2.2-2.2l.05.05a1.3 1.3 0 0 0 1.43.26h.06a1.3 1.3 0 0 0 .78-1.19v-.14a1.55 1.55 0 1 1 3.1 0v.07a1.3 1.3 0 0 0 .78 1.19 1.3 1.3 0 0 0 1.43-.26l.05-.05a1.55 1.55 0 1 1 2.2 2.2l-.05.05a1.3 1.3 0 0 0-.26 1.43v.06a1.3 1.3 0 0 0 1.19.78h.14a1.55 1.55 0 1 1 0 3.1h-.07a1.3 1.3 0 0 0-1.19.78Z"/>
             </svg>
@@ -283,19 +252,27 @@
           <button type="button" class="mail-cat-chip" data-mail-folder="starred">⭐ 星號</button>
           <button type="button" class="mail-cat-chip" data-mail-folder="promotions">促銷</button>
         </div>
-        <select id="mailMoreFolderSelect" class="mail-more-select" aria-label="更多 Gmail 分類與自有標籤">
-          <option value="">🏷️ 標籤／更多 ▾</option>
-          <optgroup label="Gmail 分類">
-            <option value="updates">📰 最新資訊</option>
-            <option value="social">🔔 社交</option>
-            <option value="important">⚡ 重要</option>
-            <option value="sent">📤 已寄出</option>
-          </optgroup>
-          <optgroup id="mailUserLabelsOptGroup" label="我的 Gmail 標籤"></optgroup>
-          <optgroup label="Gmail 規則">
-            <option value="__open_filters__">⚙️ 管理 Gmail 篩選規則 ↗</option>
-          </optgroup>
-        </select>
+        <div class="mail-folder-right">
+          <select id="mailMoreFolderSelect" class="mail-more-select" aria-label="更多 Gmail 分類與自有標籤">
+            <option value="">🏷️ 標籤／更多 ▾</option>
+            <optgroup label="Gmail 分類">
+              <option value="updates">📰 最新資訊</option>
+              <option value="social">🔔 社交</option>
+              <option value="important">⚡ 重要</option>
+              <option value="sent">📤 已寄出</option>
+            </optgroup>
+            <optgroup id="mailUserLabelsOptGroup" label="我的 Gmail 標籤"></optgroup>
+            <optgroup label="Gmail 規則">
+              <option value="__open_filters__">⚙️ 管理 Gmail 篩選規則 ↗</option>
+            </optgroup>
+          </select>
+          <button type="button" id="mailMarkAllReadBtn" class="icon-btn mail-folder-icon-btn" title="將收件匣未讀信全部標為已讀" aria-label="全部標為已讀">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.8 10.5l3.2 3.2 6.8-7"/>
+              <path d="M9.8 13.7l7.4-7.4"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- 可收合搜尋列 -->
@@ -917,7 +894,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.0</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.1</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1025,6 +1002,11 @@
                 <span>會議前 10 分鐘跳出桌面通知（附「直接加入會議」按鈕）</span>
               </label>
             </div>
+
+            <div class="settings-btn-row" style="margin-top:8px;">
+              <button id="popoutWinBtn" type="button" class="secondary-btn hidden">🪟 彈出獨立視窗</button>
+              <button id="mailOpenSidePanelBtn" type="button" class="secondary-btn hidden">📐 改在側邊欄開啟</button>
+            </div>
           </div>
 
           <!-- 分頁 2：帳號、日曆與備份 -->
@@ -1044,7 +1026,9 @@
 
             <div class="settings-btn-row">
               <button id="testConnBtn" type="button" class="secondary-btn">測試連線</button>
-              <button id="manualScanBillsBtn" type="button" class="secondary-btn">立即掃描 Gmail 帳單</button>
+              <button id="scanBillsBtn" type="button" class="secondary-btn">💳 掃描 Gmail 帳單</button>
+              <button id="manualScanBillsBtn" type="button" class="secondary-btn hidden">立即掃描 Gmail 帳單</button>
+              <a id="openGoogleCalBtn" class="secondary-btn" href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center;">📅 開啟 Google 日曆 ↗</a>
             </div>
             <p id="connFeedback" class="helper-text"></p>
 
@@ -1234,7 +1218,7 @@
     </div>
   </div>
 
-  <script src="sidepanel.js?v=3.1.0"></script>
-  <script src="mail.js?v=3.1.0"></script>
+  <script src="sidepanel.js?v=3.1.1"></script>
+  <script src="mail.js?v=3.1.1"></script>
 </body>
 </html>

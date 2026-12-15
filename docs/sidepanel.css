@@ -6174,20 +6174,55 @@ body {
   border: 1px solid var(--lg-border);
 }
 
+.header-actions {
+  gap: 8px;
+}
+
 .icon-btn {
   border-radius: 50%;
   background: var(--lg-pill-bg);
-  border: 1px solid transparent;
+  border: 1px solid var(--lg-border);
 }
 
-.icon-btn:hover {
-  border-color: var(--lg-border);
+.header-actions .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-specular), 0 2px 5px rgba(15, 23, 42, 0.08);
+  color: var(--text-primary);
+}
+
+.header-actions .icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.icon-btn:hover,
+.header-actions .icon-btn:hover {
+  border-color: var(--border-strong);
   background: var(--lg-island-card);
-  box-shadow: var(--lg-specular);
+  box-shadow: var(--lg-specular), 0 3px 10px rgba(15, 23, 42, 0.12);
+  transform: translateY(-0.5px);
+}
+
+.mail-folder-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mail-folder-icon-btn {
+  width: 28px;
+  height: 28px;
 }
 
 .nav-controls .icon-btn {
   background: transparent;
+  border-color: transparent;
+  box-shadow: none;
   width: 26px;
   height: 26px;
 }

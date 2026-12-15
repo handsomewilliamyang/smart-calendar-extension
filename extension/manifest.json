@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Smart Calendar 智慧月曆",
   "short_name": "SmartCal",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "整合 Google 行事曆、Gmail 收件匣與一鍵智慧整理、Google Tasks 與台灣氣象的 Chrome 智慧助手。",
   "permissions": [
     "sidePanel",
