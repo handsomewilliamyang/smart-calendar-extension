@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Smart Calendar v2.3.0 — Checker Plus Style Pure Gmail Inbox & Smart Clean
+   Smart Calendar v3.0.0 — Apple / Arc Glass Gmail Inbox & Smart Clean
    完全走 Gmail 原生分類與篩選標籤，免額外 API Key 一鍵智慧整理
    ========================================================================== */
 
@@ -34,6 +34,7 @@
     messages: [],
     folderCache: new Map(), // folderKey -> { messages, hasMore, ts }
     selectedIds: new Set(), // 多選批次操作中的 message ID
+    focusedIndex: -1, // 鍵盤 J/K 導覽聚焦索引
     hasMore: false,
     isLoadingMore: false,
     unreadCount: 0,
@@ -103,6 +104,9 @@
     actArchiveBtn: document.getElementById('mailActArchiveBtn'),
     actSpamBtn: document.getElementById('mailActSpamBtn'),
     actTrashBtn: document.getElementById('mailActTrashBtn'),
+    actMoreBtn: document.getElementById('mailActMoreBtn'),
+    readerMoreMenu: document.getElementById('mailReaderMoreMenu'),
+    labelMenuWrap: document.getElementById('mailLabelMenuWrap'),
     labelSelect: document.getElementById('mailLabelSelect'),
     actReplyBtn: document.getElementById('mailActReplyBtn'),
     actForwardBtn: document.getElementById('mailActForwardBtn'),
@@ -125,6 +129,7 @@
     threadHistory: document.getElementById('mailThreadHistory'),
 
     bodyLoadingHint: document.getElementById('mailBodyLoadingHint'),
+    bodySkeleton: document.getElementById('mailBodySkeleton'),
     modeHtmlBtn: document.getElementById('mailModeHtmlBtn'),
     modeTextBtn: document.getElementById('mailModeTextBtn'),
     modeDarkBtn: document.getElementById('mailModeDarkBtn'),
@@ -335,7 +340,7 @@
         fromEmail: 'ebill@sinopac.com',
         subject: '永豐銀行信用卡消費通知',
         snippet: '親愛的客戶您好，感謝您使用永豐銀行信用卡，本期消費明細與帳單資訊請詳見內文。',
-        plainBody: '親愛的客戶您好：\n\n感謝您使用永豐銀行信用卡。此為示範信件，請至「⚙️ 設定 → 🔗 日曆」綁定你的 GAS 後端（並升級 Code.gs 至 v2.3.0）即可讀取你的真實 Gmail！',
+        plainBody: '親愛的客戶您好：\n\n感謝您使用永豐銀行信用卡。此為示範信件，請至「⚙️ 設定 → 🔗 日曆」綁定你的 GAS 後端（並升級 Code.gs 至 v2.5.0）即可讀取你的真實 Gmail！',
         date: new Date(now - 5 * d).toISOString(),
         unread: false,
         starred: false,
@@ -419,6 +424,9 @@
     if (!append) {
       if (mEl.syncBtn) mEl.syncBtn.classList.add('spinning');
       if (mEl.mailSyncMeta) mEl.mailSyncMeta.textContent = '同步中…';
+      if (isGmailReady() && mailState.messages.length === 0) {
+        renderMailSkeleton(5);
+      }
     }
 
     try {
@@ -756,14 +764,21 @@
     </style></head><body>${clean}</body></html>`;
   }
 
+  function closeReaderMenus() {
+    if (mEl.snoozeMenu) mEl.snoozeMenu.classList.add('hidden');
+    if (mEl.readerMoreMenu) mEl.readerMoreMenu.classList.add('hidden');
+    if (mEl.actMoreBtn) mEl.actMoreBtn.setAttribute('aria-expanded', 'false');
+  }
+
   function closeReaderToList() {
     mailState.selectedId = null;
     if (mEl.htmlFrame) mEl.htmlFrame.srcdoc = '';
+    if (mEl.bodySkeleton) mEl.bodySkeleton.classList.add('hidden');
     if (mEl.threadHistory) {
       mEl.threadHistory.classList.add('hidden');
       mEl.threadHistory.innerHTML = '';
     }
-    if (mEl.snoozeMenu) mEl.snoozeMenu.classList.add('hidden');
+    closeReaderMenus();
     mailState.replyAttachments = [];
     renderPendingAttachments(mailState.replyAttachments, mEl.replyAttachList);
     if (mEl.readerView) mEl.readerView.classList.add('hidden');
@@ -893,7 +908,11 @@
 
   async function openFullEmail(msg) {
     mailState.selectedId = msg.id;
+    const filtered = getFilteredMessages();
+    const foundIdx = filtered.findIndex((item) => item.id === msg.id);
+    if (foundIdx >= 0) mailState.focusedIndex = foundIdx;
 
+    closeReaderMenus();
     if (mEl.listView) mEl.listView.classList.add('hidden');
     if (mEl.folderBar) mEl.folderBar.classList.add('hidden');
     if (mEl.batchBar) mEl.batchBar.classList.add('hidden');
@@ -912,7 +931,12 @@
         updateDetailCache(msg.id, detail);
       } else {
         if (mEl.bodyLoadingHint) mEl.bodyLoadingHint.textContent = '載入完整信件中…';
-        renderBodyContent({ plainBody: msg.snippet || '', htmlBody: '' });
+        if (mEl.bodySkeleton) mEl.bodySkeleton.classList.remove('hidden');
+        if (mEl.htmlFrame) {
+          mEl.htmlFrame.classList.add('hidden');
+          mEl.htmlFrame.srcdoc = '';
+        }
+        if (mEl.plainBody) mEl.plainBody.classList.add('hidden');
         try {
           const res = await bridge().gasGet({ action: 'getMailDetail', messageId: msg.id });
           detail = res.message;
@@ -921,13 +945,16 @@
             updateDetailCache(msg.id, detail);
           }
         } catch (err) {
+          if (mEl.bodySkeleton) mEl.bodySkeleton.classList.add('hidden');
           if (mEl.bodyLoadingHint) mEl.bodyLoadingHint.textContent = `載入內文失敗：${err.message}`;
+          renderBodyContent({ plainBody: msg.snippet || '', htmlBody: '' });
           return;
         }
       }
     }
 
     if (mailState.selectedId !== msg.id) return;
+    if (mEl.bodySkeleton) mEl.bodySkeleton.classList.add('hidden');
     if (mEl.bodyLoadingHint) mEl.bodyLoadingHint.textContent = '';
     renderReaderHeader(msg, detail);
     renderThreadHistory(detail);
@@ -942,11 +969,13 @@
   function populateLabelDropdown(msg) {
     if (!mEl.labelSelect) return;
     if (mailState.gmailUserLabels.length === 0) {
+      if (mEl.labelMenuWrap) mEl.labelMenuWrap.classList.add('hidden');
       mEl.labelSelect.classList.add('hidden');
       return;
     }
+    if (mEl.labelMenuWrap) mEl.labelMenuWrap.classList.remove('hidden');
     mEl.labelSelect.classList.remove('hidden');
-    mEl.labelSelect.innerHTML = '<option value="">🏷️ Gmail 標籤…</option>';
+    mEl.labelSelect.innerHTML = '<option value="">🏷️ 套用／移除 Gmail 標籤…</option>';
     const currentSet = new Set(msg.labels || []);
     mailState.gmailUserLabels.forEach((lb) => {
       const opt = document.createElement('option');
@@ -981,8 +1010,18 @@
     if (mEl.detailTo) mEl.detailTo.textContent = src.to ? `收件人：${src.to}` : '';
     if (mEl.detailDate) mEl.detailDate.textContent = formatFullMailDate(src.date);
     if (mEl.actOpenWebBtn) mEl.actOpenWebBtn.href = src.webUrl || 'https://mail.google.com/';
-    if (mEl.actReadBtn) mEl.actReadBtn.textContent = msg.unread ? '✓ 標已讀' : '● 標未讀';
-    if (mEl.actStarBtn) mEl.actStarBtn.textContent = msg.starred ? '★ 已加星' : '☆ 星號';
+    if (mEl.actReadBtn) {
+      const readLabel = msg.unread ? '標為已讀 (U)' : '標為未讀 (U)';
+      mEl.actReadBtn.title = readLabel;
+      mEl.actReadBtn.setAttribute('aria-label', readLabel);
+      mEl.actReadBtn.classList.toggle('is-active', Boolean(msg.unread));
+    }
+    if (mEl.actStarBtn) {
+      const starLabel = msg.starred ? '取消星號 (S)' : '加上星號 (S)';
+      mEl.actStarBtn.title = starLabel;
+      mEl.actStarBtn.setAttribute('aria-label', starLabel);
+      mEl.actStarBtn.classList.toggle('is-starred', Boolean(msg.starred));
+    }
 
     if (mEl.detailBadges) {
       const frag = document.createDocumentFragment();
@@ -1773,9 +1812,31 @@
     });
   }
 
+  function renderMailSkeleton(count = 5) {
+    if (!mEl.listContainer) return;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const card = document.createElement('div');
+      card.className = 'mail-skeleton-card';
+      card.setAttribute('aria-hidden', 'true');
+      card.innerHTML =
+        '<div class="skel-avatar"></div>' +
+        '<div class="skel-body">' +
+          '<div class="skel-line w-40 h-lg"></div>' +
+          '<div class="skel-line w-75"></div>' +
+          '<div class="skel-line w-95"></div>' +
+        '</div>';
+      frag.appendChild(card);
+    }
+    mEl.listContainer.replaceChildren(frag);
+  }
+
   function renderMailList() {
     if (!mEl.listContainer) return;
     const filtered = getFilteredMessages();
+    if (mailState.focusedIndex >= filtered.length) {
+      mailState.focusedIndex = filtered.length - 1;
+    }
     const frag = document.createDocumentFragment();
 
     if (filtered.length === 0) {
@@ -1812,10 +1873,12 @@
       return;
     }
 
-    filtered.forEach((m) => {
+    filtered.forEach((m, idx) => {
       const isSelected = mailState.selectedIds.has(m.id);
+      const isKbFocus = idx === mailState.focusedIndex;
       const card = document.createElement('div');
-      card.className = `mail-card${m.unread ? '' : ' is-read'}${isSelected ? ' is-selected' : ''}`;
+      card.className = `mail-card${m.unread ? '' : ' is-read'}${isSelected ? ' is-selected' : ''}${isKbFocus ? ' is-kb-focus' : ''}`;
+      card.dataset.mailIdx = String(idx);
       card.setAttribute('role', 'button');
       card.tabIndex = 0;
 
@@ -1913,8 +1976,11 @@
       const readQuick = document.createElement('button');
       readQuick.type = 'button';
       readQuick.className = 'mail-hover-act-btn';
-      readQuick.title = m.unread ? '標為已讀' : '標為未讀';
-      readQuick.textContent = m.unread ? '✓' : '●';
+      readQuick.title = m.unread ? '標為已讀 (U)' : '標為未讀 (U)';
+      readQuick.setAttribute('aria-label', readQuick.title);
+      readQuick.innerHTML = m.unread
+        ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 10.5l3.6 3.6 8-8.2"/></svg>'
+        : '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/><path d="M3.8 6l6.2 4.6L16.2 6"/></svg>';
       readQuick.addEventListener('click', (e) => {
         e.stopPropagation();
         performMessageAction(m, m.unread ? 'markRead' : 'markUnread');
@@ -1923,8 +1989,9 @@
       const archQuick = document.createElement('button');
       archQuick.type = 'button';
       archQuick.className = 'mail-hover-act-btn';
-      archQuick.title = '封存';
-      archQuick.textContent = '📦';
+      archQuick.title = '封存 (E)';
+      archQuick.setAttribute('aria-label', '封存');
+      archQuick.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="3.5" width="14.4" height="3.6" rx="1"/><path d="M4.2 7.1v8.2a1.4 1.4 0 0 0 1.4 1.4h8.8a1.4 1.4 0 0 0 1.4-1.4V7.1"/><path d="M8.2 10.6h3.6"/></svg>';
       archQuick.addEventListener('click', (e) => {
         e.stopPropagation();
         performMessageAction(m, 'archive');
@@ -1933,8 +2000,9 @@
       const delQuick = document.createElement('button');
       delQuick.type = 'button';
       delQuick.className = 'mail-hover-act-btn danger';
-      delQuick.title = '刪除';
-      delQuick.textContent = '🗑️';
+      delQuick.title = '刪除 (#)';
+      delQuick.setAttribute('aria-label', '刪除');
+      delQuick.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13"/><path d="M7.5 5.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5"/><path d="M5.2 5.5l.8 10.3a1.4 1.4 0 0 0 1.4 1.2h5.2a1.4 1.4 0 0 0 1.4-1.2l.8-10.3"/></svg>';
       delQuick.addEventListener('click', (e) => {
         e.stopPropagation();
         performMessageAction(m, 'trash');
@@ -2175,55 +2243,84 @@
     }
     if (mEl.actSpamBtn) {
       mEl.actSpamBtn.addEventListener('click', () => {
+        closeReaderMenus();
         const msg = getSelectedSummary();
         if (msg) performMessageAction(msg, 'markSpam');
       });
     }
     if (mEl.actTrashBtn) {
       mEl.actTrashBtn.addEventListener('click', () => {
+        closeReaderMenus();
         const msg = getSelectedSummary();
         if (msg) performMessageAction(msg, 'trash');
       });
     }
     if (mEl.labelSelect) {
+      mEl.labelSelect.addEventListener('click', (e) => e.stopPropagation());
       mEl.labelSelect.addEventListener('change', () => {
         const labelName = mEl.labelSelect.value;
         mEl.labelSelect.value = '';
+        closeReaderMenus();
         const msg = getSelectedSummary();
         if (!msg || !labelName) return;
         const hasLabel = (msg.labels || []).includes(labelName);
         performMessageAction(msg, hasLabel ? 'removeLabel' : 'applyLabel', { labelName });
       });
     }
-    if (mEl.actReplyBtn) mEl.actReplyBtn.addEventListener('click', () => openReplyBox('reply'));
-    if (mEl.actForwardBtn) mEl.actForwardBtn.addEventListener('click', () => openReplyBox('forward'));
+    if (mEl.actReplyBtn) {
+      mEl.actReplyBtn.addEventListener('click', () => {
+        closeReaderMenus();
+        openReplyBox('reply');
+      });
+    }
+    if (mEl.actForwardBtn) {
+      mEl.actForwardBtn.addEventListener('click', () => {
+        closeReaderMenus();
+        openReplyBox('forward');
+      });
+    }
+    if (mEl.actOpenWebBtn) {
+      mEl.actOpenWebBtn.addEventListener('click', () => closeReaderMenus());
+    }
 
-    // 稍後處理（Snooze）選單
+    // 稍後處理（Snooze）與更多動作（⋯）互斥浮出選單
     if (mEl.actSnoozeBtn && mEl.snoozeMenu) {
       mEl.actSnoozeBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        mEl.snoozeMenu.classList.toggle('hidden');
+        const willOpen = mEl.snoozeMenu.classList.contains('hidden');
+        closeReaderMenus();
+        if (willOpen) mEl.snoozeMenu.classList.remove('hidden');
       });
-      document.addEventListener('click', (e) => {
-        if (
-          mEl.snoozeMenu &&
-          !mEl.snoozeMenu.classList.contains('hidden') &&
-          !mEl.snoozeMenu.contains(e.target) &&
-          e.target !== mEl.actSnoozeBtn
-        ) {
-          mEl.snoozeMenu.classList.add('hidden');
+    }
+    if (mEl.actMoreBtn && mEl.readerMoreMenu) {
+      mEl.actMoreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = mEl.readerMoreMenu.classList.contains('hidden');
+        closeReaderMenus();
+        if (willOpen) {
+          mEl.readerMoreMenu.classList.remove('hidden');
+          mEl.actMoreBtn.setAttribute('aria-expanded', 'true');
         }
       });
     }
+    document.addEventListener('click', (e) => {
+      const inSnooze = mEl.snoozeMenu && (mEl.snoozeMenu.contains(e.target) || (mEl.actSnoozeBtn && mEl.actSnoozeBtn.contains(e.target)));
+      const inMore = mEl.readerMoreMenu && (mEl.readerMoreMenu.contains(e.target) || (mEl.actMoreBtn && mEl.actMoreBtn.contains(e.target)));
+      if (!inSnooze && !inMore) {
+        closeReaderMenus();
+      }
+    });
     mEl.snoozeOpts.forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        closeReaderMenus();
         handleSnoozeEmail(btn.dataset.snooze);
       });
     });
 
     if (mEl.actToEventBtn) {
       mEl.actToEventBtn.addEventListener('click', () => {
+        closeReaderMenus();
         const msg = getSelectedSummary();
         if (!msg) return;
         const detail = mailState.detailCache.get(msg.id) || msg;
@@ -2241,6 +2338,7 @@
 
     if (mEl.actToTaskBtn) {
       mEl.actToTaskBtn.addEventListener('click', () => {
+        closeReaderMenus();
         const msg = getSelectedSummary();
         if (!msg) return;
         const detail = mailState.detailCache.get(msg.id) || msg;
@@ -2404,15 +2502,17 @@
       });
     }
 
-    // 快捷鍵：Alt+1 / Alt+2 切換，Esc 關閉彈窗或返回列表
+    // 快捷鍵：Alt+1/2 切換模式、Esc 關閉彈窗/選單、郵件模式 J/K/Enter/E/R/S/U/#/C//
     document.addEventListener('keydown', (e) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         if (e.key === '1') { e.preventDefault(); setAppView('calendar'); return; }
         if (e.key === '2') { e.preventDefault(); setAppView('mail'); return; }
       }
       if (e.key === 'Escape') {
-        if (mEl.snoozeMenu && !mEl.snoozeMenu.classList.contains('hidden')) {
-          mEl.snoozeMenu.classList.add('hidden');
+        const snoozeOpen = mEl.snoozeMenu && !mEl.snoozeMenu.classList.contains('hidden');
+        const moreOpen = mEl.readerMoreMenu && !mEl.readerMoreMenu.classList.contains('hidden');
+        if (snoozeOpen || moreOpen) {
+          closeReaderMenus();
           return;
         }
         if (mEl.cleanModal && !mEl.cleanModal.classList.contains('hidden')) {
@@ -2428,6 +2528,86 @@
         ) {
           closeReaderToList();
         }
+        return;
+      }
+
+      // 僅在郵件模式、無彈窗開啟、非輸入欄位時啟用 Gmail 鍵盤快捷鍵
+      if (mailState.view !== 'mail' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) {
+        return;
+      }
+      const anyModalOpen = [
+        mEl.cleanModal,
+        mEl.composeModal,
+        document.getElementById('settingsModal'),
+        document.getElementById('addModal'),
+        document.getElementById('searchModal')
+      ].some((modal) => modal && !modal.classList.contains('hidden'));
+      if (anyModalOpen) return;
+
+      const filtered = getFilteredMessages();
+      const keyLower = e.key.toLowerCase();
+
+      if (keyLower === 'c') {
+        e.preventDefault();
+        openComposeModal();
+        return;
+      }
+      if (e.key === '/' && !mailState.selectedId) {
+        e.preventDefault();
+        if (mEl.searchBar) mEl.searchBar.classList.remove('hidden');
+        if (mEl.searchInput) mEl.searchInput.focus();
+        return;
+      }
+
+      // J / K（或 ↓ / ↑）切換聚焦或直接換讀上／下一封信
+      if (keyLower === 'j' || keyLower === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (filtered.length === 0) return;
+        e.preventDefault();
+        const delta = (keyLower === 'j' || e.key === 'ArrowDown') ? 1 : -1;
+        if (mailState.selectedId) {
+          const curIdx = filtered.findIndex((m) => m.id === mailState.selectedId);
+          const nextIdx = Math.max(0, Math.min(filtered.length - 1, (curIdx >= 0 ? curIdx : 0) + delta));
+          if (filtered[nextIdx] && filtered[nextIdx].id !== mailState.selectedId) {
+            openFullEmail(filtered[nextIdx]);
+          }
+        } else {
+          const base = mailState.focusedIndex < 0 ? (delta > 0 ? -1 : filtered.length) : mailState.focusedIndex;
+          mailState.focusedIndex = Math.max(0, Math.min(filtered.length - 1, base + delta));
+          renderMailList();
+          const focusedCard = mEl.listContainer && mEl.listContainer.querySelector(`.mail-card[data-mail-idx="${mailState.focusedIndex}"]`);
+          if (focusedCard) focusedCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+        return;
+      }
+
+      if (e.key === 'Enter' && !mailState.selectedId && mailState.focusedIndex >= 0 && filtered[mailState.focusedIndex]) {
+        e.preventDefault();
+        openFullEmail(filtered[mailState.focusedIndex]);
+        return;
+      }
+
+      const activeMsg = mailState.selectedId
+        ? getSelectedSummary()
+        : (mailState.focusedIndex >= 0 ? filtered[mailState.focusedIndex] : null);
+      if (!activeMsg) return;
+
+      if (keyLower === 'e') {
+        e.preventDefault();
+        performMessageAction(activeMsg, 'archive');
+      } else if (e.key === '#' || e.key === 'Delete') {
+        e.preventDefault();
+        performMessageAction(activeMsg, 'trash');
+      } else if (keyLower === 's') {
+        e.preventDefault();
+        performMessageAction(activeMsg, activeMsg.starred ? 'unstar' : 'star');
+      } else if (keyLower === 'u') {
+        e.preventDefault();
+        performMessageAction(activeMsg, activeMsg.unread ? 'markRead' : 'markUnread');
+      } else if (keyLower === 'r' && mailState.selectedId) {
+        e.preventDefault();
+        openReplyBox('reply');
       }
     });
   }

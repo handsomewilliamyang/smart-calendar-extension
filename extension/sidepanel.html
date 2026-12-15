@@ -72,8 +72,12 @@
           </button>
 
           <!-- 郵件模式專用按鈕（與日曆互斥，零重複圖示） -->
-          <button type="button" id="mailSmartCleanBtn" class="mail-clean-pill-btn mail-only-action" title="掃描並一鍵整理過期促銷／社交／驗證碼（先預覽再封存，不刪信）">
-            🧹 整理
+          <button type="button" id="mailSmartCleanBtn" class="mail-clean-pill-btn mail-only-action" title="掃描並一鍵智慧整理收件匣（保單歸檔、信用卡對帳單、逾期舊信與促銷）">
+            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 2.2 10.6 6.4 14.8 8 10.6 9.6 9 13.8 7.4 9.6 3.2 8 7.4 6.4 9 2.2Z"/>
+              <path d="M14.5 2.5v2.2M13.4 3.6h2.2M3.5 13v1.8M2.6 13.9h1.8"/>
+            </svg>
+            <span>整理</span>
           </button>
           <button type="button" id="mailToggleSearchBtn" class="icon-btn mail-only-action" title="搜尋 Gmail 信件" aria-label="搜尋信件">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -152,7 +156,7 @@
 
     <!-- GAS 後端版本過舊提醒條 -->
     <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.5.0</strong>，更新部署後可啟用背景即時紅點、附件下載、討論串與信用卡對帳單整理</span>
+      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.5.0</strong>，更新部署後可啟用已繳費切換、退訂電子報、轉寄夾檔、稍後提醒與保單自動歸檔</span>
       <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
     </div>
 
@@ -343,32 +347,100 @@
       <div id="mailReaderView" class="mail-reader-view hidden" aria-label="完整信件內容">
         <div class="mail-reader-topbar">
           <button type="button" id="mailReaderBackBtn" class="mail-back-pill" title="返回信件列表 (Esc)">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 15L7.5 10L12.5 5"/></svg>
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 15L7.5 10L12.5 5"/></svg>
             <span>返回</span>
           </button>
+
           <div class="mail-reader-actions">
-            <button type="button" id="mailActReadBtn" class="mail-mini-btn" title="切換已讀/未讀">● 標未讀</button>
-            <button type="button" id="mailActStarBtn" class="mail-mini-btn" title="加星號/取消星號">☆ 星號</button>
-            <button type="button" id="mailActArchiveBtn" class="mail-mini-btn" title="封存">📦 封存</button>
-            <button type="button" id="mailActSpamBtn" class="mail-mini-btn danger" title="檢舉為垃圾郵件">🚫 垃圾</button>
-            <button type="button" id="mailActTrashBtn" class="mail-mini-btn danger" title="刪除至垃圾桶">🗑️</button>
-            <select id="mailLabelSelect" class="mail-label-select hidden" aria-label="套用 Gmail 標籤" title="套用 Gmail 原生標籤">
-              <option value="">🏷️ 標籤…</option>
-            </select>
-            <button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆／全部回覆此信">↩ 回覆</button>
-            <button type="button" id="mailActForwardBtn" class="mail-mini-btn" title="轉寄此信">↪ 轉寄</button>
+            <!-- 核心單排圖示操作 -->
+            <button type="button" id="mailActArchiveBtn" class="mail-icon-act-btn" title="封存 (E)" aria-label="封存">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.8" y="3.5" width="14.4" height="3.6" rx="1"/>
+                <path d="M4.2 7.1v8.2a1.4 1.4 0 0 0 1.4 1.4h8.8a1.4 1.4 0 0 0 1.4-1.4V7.1"/>
+                <path d="M8.2 10.6h3.6"/>
+              </svg>
+            </button>
+            <button type="button" id="mailActTrashBtn" class="mail-icon-act-btn danger" title="刪除至垃圾桶 (#)" aria-label="刪除至垃圾桶">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.5 5.5h13"/>
+                <path d="M7.5 5.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5"/>
+                <path d="M5.2 5.5l.8 10.3a1.4 1.4 0 0 0 1.4 1.2h5.2a1.4 1.4 0 0 0 1.4-1.2l.8-10.3"/>
+                <path d="M8.4 9v4.6M11.6 9v4.6"/>
+              </svg>
+            </button>
+            <button type="button" id="mailActReadBtn" class="mail-icon-act-btn" title="標為未讀 (U)" aria-label="切換已讀或未讀">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/>
+                <path d="M3.8 6l6.2 4.6L16.2 6"/>
+              </svg>
+            </button>
+            <button type="button" id="mailActStarBtn" class="mail-icon-act-btn" title="加上星號 (S)" aria-label="切換星號">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 2.8l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.8Z"/>
+              </svg>
+            </button>
+
             <div class="mail-snooze-wrap">
-              <button type="button" id="mailActSnoozeBtn" class="mail-mini-btn" title="封存並排程稍後處理提醒">⏰ 稍後</button>
+              <button type="button" id="mailActSnoozeBtn" class="mail-icon-act-btn" title="稍後處理（Snooze 排程提醒）" aria-label="稍後處理">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="10" cy="10.4" r="6.6"/>
+                  <path d="M10 6.8v3.8l2.5 1.6"/>
+                  <path d="M4.2 4.2 6.4 2.6M15.8 4.2 13.6 2.6"/>
+                </svg>
+              </button>
               <div id="mailSnoozeMenu" class="mail-snooze-menu hidden" role="menu">
-                <button type="button" class="mail-snooze-opt" data-snooze="tonight"><span>🌙 今晚 19:00</span><span>日曆提醒</span></button>
-                <button type="button" class="mail-snooze-opt" data-snooze="tomorrow"><span>🌅 明天 09:00</span><span>日曆提醒</span></button>
-                <button type="button" class="mail-snooze-opt" data-snooze="nextMonday"><span>📅 下週一 09:00</span><span>日曆提醒</span></button>
-                <button type="button" class="mail-snooze-opt" data-snooze="tomorrowTask"><span>✅ 明天待辦</span><span>Tasks</span></button>
+                <div class="mail-popover-heading">⏰ 封存並設定稍後提醒</div>
+                <button type="button" class="mail-snooze-opt" data-snooze="tonight"><span>🌙 今晚 19:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
+                <button type="button" class="mail-snooze-opt" data-snooze="tomorrow"><span>🌅 明天 09:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
+                <button type="button" class="mail-snooze-opt" data-snooze="nextMonday"><span>📅 下週一 09:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
+                <button type="button" class="mail-snooze-opt" data-snooze="tomorrowTask"><span>✅ 明天待辦</span><span class="mail-snooze-sub">Tasks</span></button>
               </div>
             </div>
-            <button type="button" id="mailActToEventBtn" class="mail-mini-btn" title="自動擷取日期時間與連結轉成 Google 日曆行程">📅 轉行程</button>
-            <button type="button" id="mailActToTaskBtn" class="mail-mini-btn" title="轉成 Google Tasks 待辦">✅ 轉待辦</button>
-            <a id="mailActOpenWebBtn" class="mail-mini-btn" href="#" target="_blank" rel="noopener noreferrer" title="在 Gmail 網頁版開啟">↗</a>
+
+            <span class="mail-toolbar-sep" aria-hidden="true"></span>
+
+            <!-- 主要動作：回覆 -->
+            <button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆／全部回覆 (R)">
+              <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 5 3 9l4 4"/>
+                <path d="M3.5 9h7.3a4.2 4.2 0 0 1 4.2 4.2V14"/>
+              </svg>
+              <span>回覆</span>
+            </button>
+
+            <!-- 更多動作浮出選單（⋯） -->
+            <div class="mail-more-wrap">
+              <button type="button" id="mailActMoreBtn" class="mail-icon-act-btn" title="更多動作（轉寄、轉行程、標籤、垃圾郵件）" aria-label="更多動作" aria-haspopup="menu" aria-expanded="false">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <circle cx="4.5" cy="10" r="1.5"/>
+                  <circle cx="10" cy="10" r="1.5"/>
+                  <circle cx="15.5" cy="10" r="1.5"/>
+                </svg>
+              </button>
+              <div id="mailReaderMoreMenu" class="mail-reader-more-menu hidden" role="menu">
+                <button type="button" id="mailActForwardBtn" class="mail-more-opt" role="menuitem">
+                  <span>↪ 轉寄這封信</span>
+                </button>
+                <button type="button" id="mailActToEventBtn" class="mail-more-opt" role="menuitem">
+                  <span>📅 自動擷取轉日曆行程</span>
+                </button>
+                <button type="button" id="mailActToTaskBtn" class="mail-more-opt" role="menuitem">
+                  <span>✅ 轉成 Google Tasks 待辦</span>
+                </button>
+                <div id="mailLabelMenuWrap" class="mail-more-label-wrap hidden">
+                  <select id="mailLabelSelect" class="mail-label-select" aria-label="套用 Gmail 標籤" title="套用 Gmail 原生標籤">
+                    <option value="">🏷️ 套用／移除 Gmail 標籤…</option>
+                  </select>
+                </div>
+                <div class="mail-more-divider"></div>
+                <button type="button" id="mailActSpamBtn" class="mail-more-opt danger" role="menuitem">
+                  <span>🚫 回報為垃圾郵件</span>
+                </button>
+                <a id="mailActOpenWebBtn" class="mail-more-opt" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">
+                  <span>↗ 在 Gmail 網頁版開啟</span>
+                </a>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -409,8 +481,17 @@
               </div>
             </div>
 
-            <!-- 完整信件內容（滿寬沙盒安全隔離閱讀） -->
+            <!-- 完整信件內容（滿寬沙盒安全隔離閱讀 + 骨架屏載入） -->
             <div class="mail-body-wrap">
+              <div id="mailBodySkeleton" class="mail-body-skeleton hidden" aria-hidden="true">
+                <div class="skel-line w-65"></div>
+                <div class="skel-line w-95"></div>
+                <div class="skel-line w-85"></div>
+                <div class="skel-line w-75"></div>
+                <div class="skel-spacer"></div>
+                <div class="skel-line w-90"></div>
+                <div class="skel-line w-60"></div>
+              </div>
               <iframe id="mailHtmlFrame" class="mail-html-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="郵件完整 HTML 內容"></iframe>
               <pre id="mailPlainBody" class="mail-plain-body hidden"></pre>
             </div>
@@ -568,7 +649,7 @@
             </label>
           </div>
 
-          <p class="helper-text">🛡️ <strong>已加星號（★）</strong>的重要信件一律保留。1 個月內信用卡對帳單會先安全歸檔至「信用卡資訊」，不受 14 天刪信影響；超過 1 個月自動移至垃圾桶（30 天內可復原）。</p>
+          <p id="mailCleanFooterHint" class="helper-text">🛡️ <strong>已加星號（★）</strong>與<strong>「保單資訊」</strong>一律永久保留。1 個月內信用卡對帳單會先安全歸檔至「信用卡資訊」，不受舊信刪除影響；移至垃圾桶的信件在 30 天內皆可於 Gmail 垃圾桶復原。</p>
 
           <div class="modal-footer">
             <button type="button" id="cancelCleanBtn" class="secondary-btn">取消</button>
@@ -838,7 +919,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v2.5.0</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.0.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1088,7 +1169,7 @@
             </details>
 
             <div class="shortcut-cheatsheet" aria-label="鍵盤快捷鍵說明">
-              <span class="shortcut-title">鍵盤快捷鍵</span>
+              <span class="shortcut-title">日曆模式快捷鍵</span>
               <div class="shortcut-chips">
                 <span><kbd>/</kbd> 搜尋</span>
                 <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 選日</span>
@@ -1098,6 +1179,18 @@
                 <span><kbd>R</kbd> 同步</span>
                 <span><kbd>Alt+1/2</kbd> 切日曆/郵件</span>
                 <span><kbd>Esc</kbd> 關閉</span>
+              </div>
+              <span class="shortcut-title" style="margin-top:6px;">郵件模式快捷鍵</span>
+              <div class="shortcut-chips">
+                <span><kbd>J</kbd><kbd>K</kbd> 上下封信</span>
+                <span><kbd>Enter</kbd> 開信</span>
+                <span><kbd>E</kbd> 封存</span>
+                <span><kbd>R</kbd> 回覆</span>
+                <span><kbd>S</kbd> 星號</span>
+                <span><kbd>U</kbd> 未讀</span>
+                <span><kbd>#</kbd> 刪除</span>
+                <span><kbd>C</kbd> 寫新信</span>
+                <span><kbd>/</kbd> 搜信</span>
               </div>
             </div>
           </div>
@@ -1115,11 +1208,11 @@
             </div>
             <p id="mailGmailStatusText" class="helper-text"></p>
             <details class="mail-setup-tip">
-              <summary>如何升級 Google Apps Script 至 v2.5.0（1 分鐘）</summary>
+              <summary>如何升級 Google Apps Script 至 v2.5.0（與 v3.0 介面相容，1 分鐘）</summary>
               <ol>
                 <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
                 <li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
-                <li>若想每天早上自動執行「信用卡對帳單 1 個月歸檔／逾期刪除＋超過 14 天舊信刪除＋帳單入曆」，在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
+                <li>若想每天早上自動執行「電子保單永久歸檔＋信用卡對帳單 1 個月歸檔／逾期刪除＋自訂天數舊信刪除＋帳單入曆」，在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
               </ol>
             </details>
 
@@ -1131,7 +1224,7 @@
                 <span>收到 Gmail 新重要未讀信件時跳出桌面通知（背景每 3 分鐘自動偵測，點擊直接開啟原信）</span>
               </label>
             </div>
-            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「🧹 整理」</strong> 可先掃描預覽「信用卡對帳單（1 個月內歸檔至『信用卡資訊』／超過 1 個月自動刪除）」與「超過 14 天其他舊信（直接刪除）」再確認執行。</p>
+            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「✨ 整理」</strong> 可先掃描預覽「保單資訊（永久保護）」、「信用卡對帳單（1 個月內歸檔／逾期刪除）」與「可自訂 3／7／14／30 天舊信刪除」，確認後再執行。</p>
           </div>
 
           <div class="modal-footer">

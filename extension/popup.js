@@ -49,7 +49,7 @@
     if (!msg.reqId) return;
     if (msg.type === 'SMARTCAL_GET_REDIRECT_URI') {
       const uri = (typeof chrome !== 'undefined' && chrome.identity && chrome.identity.getRedirectURL)
-        ? chrome.identity.getRedirectURL(msg.path || 'outlook')
+        ? chrome.identity.getRedirectURL(msg.path || 'oauth2')
         : '';
       if (event.source && typeof event.source.postMessage === 'function') {
         event.source.postMessage({ reqId: msg.reqId, ok: true, value: uri }, '*');

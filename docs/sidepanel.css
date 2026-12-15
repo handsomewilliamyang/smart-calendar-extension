@@ -3562,96 +3562,6 @@ html[data-scale="large"] {
   position: relative;
 }
 
-/* 頂部白色帳號條（類似 Checker Plus 的 heamon1999@gmail.com (6) 條） */
-.mail-account-bar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 8px 12px 6px;
-  padding: 7px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: var(--shadow-sm);
-  flex-wrap: wrap;
-}
-
-.mail-account-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
-  flex-wrap: wrap;
-}
-
-.mail-account-email {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mail-provider-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.mail-provider-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.14s ease;
-}
-
-.mail-provider-btn:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.mail-provider-btn.active {
-  background: var(--selected-bg);
-  color: var(--selected-text);
-  border-color: var(--selected-bg);
-}
-
-.mail-pill-count {
-  font-size: 10px;
-  opacity: 0.85;
-}
-
-.provider-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  display: inline-block;
-  flex-shrink: 0;
-}
-.dot-gmail { background: #ea4335; }
-.dot-outlook { background: #0078d4; }
-.dot-yahoo { background: #720e9e; }
-
-.mail-account-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
 /* Gmail 原生分類與使用者標籤列 */
 .mail-folder-bar {
   flex-shrink: 0;
@@ -4013,8 +3923,7 @@ html[data-scale="large"] {
   color: #eab308;
 }
 
-/* Gmail 原生標籤與來源徽章 */
-.mail-provider-tag,
+/* Gmail 原生標籤徽章 */
 .mail-gmail-label-chip {
   display: inline-flex;
   align-items: center;
@@ -4025,22 +3934,6 @@ html[data-scale="large"] {
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-.mail-provider-tag.provider-gmail {
-  background: rgba(234, 67, 53, 0.14);
-  color: #dc2626;
-}
-.mail-provider-tag.provider-outlook {
-  background: rgba(0, 120, 212, 0.14);
-  color: #0284c7;
-}
-.mail-provider-tag.provider-yahoo {
-  background: rgba(114, 14, 158, 0.15);
-  color: #9333ea;
-}
-
-.mail-gmail-label-chip {
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   color: var(--text-secondary);
@@ -5317,6 +5210,894 @@ select optgroup,
   cursor: pointer;
   font-weight: 800;
   padding: 0 2px;
+}
+
+/* ==========================================================================
+   v3.0.0 — Apple / Arc Modern Minimalist Glass Design System
+   Unified Tokens, Frosted Surfaces, Single-Row Reader Toolbar,
+   Shimmer Skeletons, Floating Card Hover Bar & Smooth Transitions
+   ========================================================================== */
+
+:root {
+  --glass-bg: color-mix(in srgb, var(--surface) 84%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 92%, transparent);
+  --glass-border: color-mix(in srgb, var(--border-strong) 55%, transparent);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --elev-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --elev-card-hover: 0 4px 14px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --elev-popover: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --skel-base: color-mix(in srgb, var(--border) 55%, var(--surface-subtle));
+  --skel-shine: color-mix(in srgb, var(--surface) 75%, transparent);
+}
+
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="oled"] {
+  --glass-bg: color-mix(in srgb, var(--surface) 80%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 90%, transparent);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --elev-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 12px rgba(0, 0, 0, 0.18);
+  --elev-card-hover: 0 6px 20px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --elev-popover: 0 16px 40px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --skel-base: color-mix(in srgb, var(--surface-subtle) 85%, var(--border));
+  --skel-shine: rgba(255, 255, 255, 0.07);
+}
+
+/* 精緻捲軸與數字等寬排版 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-strong) 70%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border-strong) 65%, transparent);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.month-title,
+.day-num,
+.mail-card-date,
+.mail-detail-date,
+.pill-count,
+.mail-nav-badge,
+.weather-temp,
+.weather-meta,
+.event-time,
+.bill-amount,
+.monthly-bill-summary {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 柔和環境底色層次（極簡無雜訊） */
+body {
+  background: var(--bg);
+}
+
+.app-shell {
+  background: radial-gradient(
+    110% 55% at 50% -10%,
+    color-mix(in srgb, var(--accent) 7%, transparent),
+    transparent 62%
+  ), var(--bg);
+}
+
+/* 頂部毛玻璃導覽列 */
+.top-header {
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: var(--specular-top), 0 1px 8px rgba(15, 23, 42, 0.04);
+  padding: 10px 14px 10px;
+  z-index: 20;
+}
+
+.app-shell[data-view="mail"] .top-header {
+  padding: 9px 14px;
+}
+
+/* 膠囊主模式切換器（Apple Segmented Control 質感） */
+.app-view-switcher {
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-subtle) 88%, transparent);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.app-view-btn {
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+              color 0.18s ease,
+              box-shadow 0.18s ease,
+              transform 0.12s ease;
+}
+
+.app-view-btn.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--specular-top), 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+
+.app-view-btn:active {
+  transform: scale(0.97);
+}
+
+.mail-nav-badge {
+  box-shadow: 0 1px 4px rgba(220, 38, 38, 0.35);
+}
+
+/* 統一按鈕手勢與微動效 */
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.icon-btn:hover {
+  background: color-mix(in srgb, var(--surface-hover) 85%, transparent);
+}
+
+.nav-controls {
+  border-radius: 10px;
+  padding: 2px;
+  border: 1px solid var(--glass-border);
+  background: color-mix(in srgb, var(--surface-subtle) 85%, transparent);
+}
+
+.mail-clean-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 85%, var(--surface));
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+
+.mail-clean-pill-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 32%, transparent);
+  transform: translateY(-0.5px);
+}
+
+.mail-clean-pill-btn:active {
+  transform: scale(0.96);
+}
+
+/* 天氣列：精緻毛玻璃膠囊 */
+.weather-strip {
+  border-radius: 12px;
+  padding: 7px 11px;
+  background: color-mix(in srgb, var(--surface-subtle) 76%, transparent);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--specular-top);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.weather-strip:hover {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  box-shadow: var(--elev-card);
+}
+
+.weather-detail-drawer {
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-strong);
+  backdrop-filter: blur(12px);
+  animation: popoverIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 月曆區精緻升級 */
+.calendar-section {
+  background: transparent;
+  padding: 10px 14px 8px;
+}
+
+.calendar-grid {
+  gap: 3px;
+}
+
+.day-cell {
+  border-radius: 11px;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.day-cell:hover:not(.selected) {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.day-cell.selected {
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--selected-bg) 28%, transparent);
+  transform: translateY(-0.5px);
+}
+
+.day-cell.today:not(.selected) {
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+/* 行程與待辦區精緻卡片 */
+.agenda-section {
+  background: color-mix(in srgb, var(--surface) 58%, var(--bg));
+  border-top: 1px solid var(--glass-border);
+}
+
+@media (min-width: 640px) {
+  .agenda-section {
+    border-top: none;
+    border-left: 1px solid var(--glass-border);
+  }
+}
+
+.filter-pill {
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-weight: 600;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.filter-pill.active {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--selected-bg) 22%, transparent);
+}
+
+.primary-chip-btn {
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 28%, transparent);
+  transition: transform 0.14s ease, box-shadow 0.16s ease, filter 0.14s ease;
+}
+
+.primary-chip-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.event-card,
+.bill-card,
+.task-card,
+.holiday-card {
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--elev-card);
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1),
+              box-shadow 0.18s ease,
+              border-color 0.16s ease,
+              background 0.16s ease;
+}
+
+.event-card:hover,
+.bill-card:hover,
+.task-card:hover,
+.holiday-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--elev-card-hover);
+  border-color: var(--border-strong);
+}
+
+.monthly-bill-summary {
+  border-radius: 13px;
+  box-shadow: var(--elev-card);
+  backdrop-filter: blur(10px);
+}
+
+.quick-task-form {
+  border-radius: 13px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  box-shadow: var(--elev-card);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.quick-task-form:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), var(--elev-card);
+}
+
+/* ==========================================================================
+   v3.0.0 — Mail Workspace: Clean Folder Bar, Floating Hover Pill,
+   Single-Row Reader Toolbar & Frosted Popovers
+   ========================================================================== */
+
+.app-body,
+.mail-workspace {
+  animation: viewFadeUp 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mail-folder-bar {
+  padding: 8px 14px 7px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.mail-cat-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-strong);
+  box-shadow: var(--specular-top);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.mail-cat-chip:hover {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+.mail-cat-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.mail-more-select {
+  border-radius: 999px;
+  padding: 4px 10px;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--specular-top);
+}
+
+/* 搜尋列 */
+.mail-search-bar {
+  padding: 0 14px 8px;
+  animation: popoverIn 0.16s ease;
+}
+
+.mail-search-wrap {
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  box-shadow: var(--elev-card);
+  padding: 5px 7px 5px 11px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mail-search-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent), var(--elev-card);
+}
+
+/* 郵件卡片（現代 Apple/Arc 層次＋無位移浮動懸停動作列） */
+.mail-cards-scroll {
+  padding: 4px 14px 78px;
+  gap: 8px;
+}
+
+.mail-card {
+  border-radius: 16px;
+  padding: 13px 15px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--specular-top), var(--elev-card);
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1),
+              box-shadow 0.18s ease,
+              border-color 0.16s ease,
+              background 0.16s ease;
+}
+
+/* 未讀信件左側細緻強調光條（柔和克制） */
+.mail-card:not(.is-read) {
+  box-shadow: inset 3px 0 0 var(--accent), var(--specular-top), var(--elev-card);
+}
+
+.mail-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  box-shadow: var(--specular-top), var(--elev-card-hover);
+}
+
+.mail-card:not(.is-read):hover {
+  box-shadow: inset 3px 0 0 var(--accent), var(--specular-top), var(--elev-card-hover);
+}
+
+.mail-card.is-read {
+  background: color-mix(in srgb, var(--surface) 64%, var(--bg));
+  opacity: 0.94;
+}
+
+.mail-card.is-read:hover {
+  background: var(--surface);
+  opacity: 1;
+}
+
+/* 鍵盤 J/K 聚焦狀態 */
+.mail-card.is-kb-focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 26%, transparent), var(--elev-card-hover);
+}
+
+.mail-avatar {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* 懸停快捷列：浮動毛玻璃膠囊（對齊右上角日期位，絕不遮擋內文摘要） */
+.mail-card-side-actions {
+  position: static;
+}
+
+.mail-card-hover-bar {
+  position: absolute;
+  top: 9px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 2px 5px;
+  box-shadow: var(--elev-card-hover);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px) scale(0.96);
+  transition: opacity 0.15s ease, transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 6;
+}
+
+.mail-card:hover .mail-card-hover-bar,
+.mail-card.is-kb-focus .mail-card-hover-bar,
+.mail-card:focus-within .mail-card-hover-bar {
+  display: inline-flex;
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.mail-hover-act-btn {
+  width: 26px;
+  height: 26px;
+  color: var(--text-secondary);
+}
+
+.mail-hover-act-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 右下角寫信 FAB 升級 */
+.mail-fab-btn {
+  width: 48px;
+  height: 48px;
+  background: var(--accent);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 42%, transparent),
+              inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.mail-fab-btn:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.mail-fab-btn:active {
+  transform: scale(0.96);
+}
+
+/* ==========================================================================
+   v3.0.0 — Single-Row Reader Topbar & Frosted Overflow Popovers
+   ========================================================================== */
+
+.mail-reader-view {
+  animation: readerSlideIn 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mail-reader-topbar {
+  flex-wrap: nowrap;
+  padding: 8px 14px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: var(--specular-top);
+  position: relative;
+  z-index: 25;
+}
+
+.mail-back-pill {
+  padding: 5px 11px 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: background 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+}
+
+.mail-back-pill:hover {
+  background: var(--surface-hover);
+  transform: translateX(-1px);
+}
+
+.mail-reader-actions {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.mail-icon-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.mail-icon-act-btn:hover {
+  background: var(--surface-subtle);
+  border-color: var(--glass-border);
+  color: var(--text-primary);
+}
+
+.mail-icon-act-btn:active {
+  transform: scale(0.93);
+}
+
+.mail-icon-act-btn.danger:hover {
+  background: var(--bill-badge-bg);
+  color: var(--bill-badge-text);
+  border-color: color-mix(in srgb, var(--bill-badge-text) 28%, transparent);
+}
+
+.mail-icon-act-btn.is-starred {
+  color: #eab308;
+}
+
+.mail-icon-act-btn.is-starred svg {
+  fill: #eab308;
+}
+
+.mail-icon-act-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.mail-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+.mail-mini-btn.accent {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  gap: 5px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.mail-mini-btn.accent:hover {
+  background: var(--accent);
+  filter: brightness(1.06);
+  transform: translateY(-0.5px);
+}
+
+/* 更多動作與 Snooze 高對比毛玻璃浮出選單（不透字） */
+.mail-more-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.mail-snooze-menu,
+.mail-reader-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 216px;
+  background: color-mix(in srgb, var(--surface) 98%, transparent);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--specular-top), var(--elev-popover);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 55;
+  animation: popoverIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: top right;
+}
+
+.mail-popover-heading {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 4px 9px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+
+.mail-snooze-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.mail-more-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.mail-more-opt:hover {
+  background: var(--surface-subtle);
+  color: var(--accent-text);
+}
+
+.mail-more-opt.danger {
+  color: var(--bill-badge-text);
+}
+
+.mail-more-opt.danger:hover {
+  background: var(--bill-badge-bg);
+  color: var(--bill-badge-text);
+}
+
+.mail-more-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+
+.mail-more-label-wrap {
+  padding: 3px 4px;
+}
+
+.mail-more-label-wrap .mail-label-select {
+  width: 100%;
+  max-width: none;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+
+.mail-reader-scroll {
+  padding: 12px 14px 20px;
+}
+
+.mail-reader-card {
+  border-radius: 18px;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--specular-top), var(--elev-card);
+  padding: 18px 20px;
+}
+
+/* ==========================================================================
+   v3.0.0 — Shimmer Skeleton Loaders (Mail List & Reader Body)
+   ========================================================================== */
+
+.mail-skeleton-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--elev-card);
+}
+
+.skel-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--skel-base);
+  position: relative;
+  overflow: hidden;
+}
+
+.skel-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.skel-line {
+  height: 11px;
+  border-radius: 6px;
+  background: var(--skel-base);
+  position: relative;
+  overflow: hidden;
+}
+
+.skel-line.h-lg { height: 14px; }
+.skel-line.w-40 { width: 40%; }
+.skel-line.w-60 { width: 60%; }
+.skel-line.w-65 { width: 65%; }
+.skel-line.w-75 { width: 75%; }
+.skel-line.w-85 { width: 85%; }
+.skel-line.w-90 { width: 90%; }
+.skel-line.w-95 { width: 95%; }
+.skel-spacer { height: 10px; }
+
+.skel-avatar::after,
+.skel-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--skel-shine), transparent);
+  animation: skelShimmer 1.35s ease-in-out infinite;
+}
+
+.mail-body-skeleton {
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 220px;
+}
+
+/* ==========================================================================
+   v3.0.0 — Frosted Modals, Inputs & Smooth Keyframes
+   ========================================================================== */
+
+.modal-backdrop {
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+}
+
+.modal-card {
+  border-radius: 20px;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--specular-top), 0 24px 60px rgba(0, 0, 0, 0.28);
+  animation: modalPopIn 0.2s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.settings-modal-card {
+  max-height: 92vh;
+  overflow: hidden;
+}
+
+.settings-modal-card .settings-tab-form {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 0;
+}
+
+.settings-modal-card .settings-tab-form > .modal-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding: 10px 0 4px;
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  z-index: 4;
+}
+
+.toast {
+  border-radius: 999px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--elev-popover);
+}
+
+@keyframes skelShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes viewFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes readerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes popoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 
