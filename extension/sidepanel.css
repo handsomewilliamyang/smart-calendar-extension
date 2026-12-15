@@ -6100,6 +6100,435 @@ body {
   }
 }
 
+/* ==========================================================================
+   v3.1.0 — Style A: Liquid Glass 液態毛玻璃（浮島分層＋膠囊控制＋Tasks Limited）
+   完全相容原本 5 套深淺配色與 6 種強調色
+   ========================================================================== */
+
+:root {
+  --lg-island: color-mix(in srgb, var(--surface) 78%, transparent);
+  --lg-island-card: color-mix(in srgb, var(--surface) 88%, transparent);
+  --lg-pill-bg: color-mix(in srgb, var(--surface-subtle) 76%, transparent);
+  --lg-border: color-mix(in srgb, var(--border-strong) 52%, rgba(255, 255, 255, 0.55));
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --lg-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="oled"] {
+  --lg-island: color-mix(in srgb, var(--surface) 72%, rgba(255, 255, 255, 0.03));
+  --lg-island-card: color-mix(in srgb, var(--surface) 82%, rgba(255, 255, 255, 0.04));
+  --lg-pill-bg: rgba(255, 255, 255, 0.055);
+  --lg-border: rgba(255, 255, 255, 0.11);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --lg-shadow: 0 12px 32px rgba(0, 0, 0, 0.34), 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+/* 環境微光畫布與浮島間距 */
+.app-shell {
+  padding: 8px;
+  gap: 8px;
+  background:
+    radial-gradient(85% 58% at 14% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+    radial-gradient(72% 52% at 92% 100%, color-mix(in srgb, var(--dot-task, #10b981) 10%, transparent), transparent 58%),
+    var(--bg);
+}
+
+/* 浮島 1：頂部液態毛玻璃導覽島 */
+.top-header {
+  border-radius: 18px;
+  background: var(--lg-island);
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+  padding: 9px 12px;
+}
+
+.app-shell[data-view="mail"] .top-header {
+  padding: 8px 12px;
+}
+
+.app-view-switcher {
+  border-radius: 999px;
+  padding: 3px;
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+}
+
+.app-view-btn {
+  border-radius: 999px;
+  padding: 4px 11px;
+}
+
+.app-view-btn.active {
+  background: var(--lg-island-card);
+  box-shadow: var(--lg-specular), 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.nav-controls {
+  border-radius: 999px;
+  padding: 2px 4px;
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+}
+
+.icon-btn {
+  border-radius: 50%;
+  background: var(--lg-pill-bg);
+  border: 1px solid transparent;
+}
+
+.icon-btn:hover {
+  border-color: var(--lg-border);
+  background: var(--lg-island-card);
+  box-shadow: var(--lg-specular);
+}
+
+.nav-controls .icon-btn {
+  background: transparent;
+  width: 26px;
+  height: 26px;
+}
+
+.weather-strip {
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-specular);
+}
+
+.demo-banner {
+  border-radius: 14px;
+  margin: 0;
+  border: 1px solid var(--lg-border);
+  backdrop-filter: blur(14px);
+}
+
+/* 浮島 2 & 3：月曆浮島與行程浮島（寬版左右分開，窄版上下分開） */
+.app-body {
+  gap: 8px;
+}
+
+.calendar-section,
+.agenda-section {
+  background: var(--lg-island);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  border: 1px solid var(--lg-border);
+  border-radius: 20px;
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+  overflow: hidden;
+}
+
+.calendar-section {
+  padding: 10px 12px;
+}
+
+@media (min-width: 640px) {
+  .calendar-section {
+    width: 306px;
+    border-right: 1px solid var(--lg-border);
+  }
+  .agenda-section {
+    border-left: 1px solid var(--lg-border);
+  }
+}
+
+.day-cell {
+  border-radius: 13px;
+}
+
+.day-cell.selected {
+  background: linear-gradient(155deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+  color: #ffffff;
+  border-color: color-mix(in srgb, #ffffff 35%, var(--accent));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 40%, transparent),
+              inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+.day-cell.selected .day-num,
+.day-cell.selected .day-lunar {
+  color: #ffffff;
+}
+
+.day-cell.today:not(.selected) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.calendar-toolbar {
+  border-radius: 999px;
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+  padding: 5px 10px;
+}
+
+.legend-cal-btn {
+  border-radius: 999px;
+}
+
+/* 行程島內部元件：液態玻璃圓角質感 */
+.agenda-header {
+  padding: 12px 15px 6px;
+}
+
+.filter-bar {
+  padding: 0 15px 8px;
+}
+
+.agenda-scroll {
+  padding: 0 15px 14px;
+}
+
+.filter-pill {
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+}
+
+.filter-pill.active {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.event-card,
+.task-card,
+.holiday-card {
+  border-radius: 16px;
+  background: var(--lg-island-card);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-specular), 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.quick-task-form {
+  border-radius: 999px;
+  padding: 2px 12px;
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-specular);
+}
+
+.backlog-details {
+  border-radius: 16px;
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+}
+
+/* 郵件工作區同步升級為液態毛玻璃浮島 */
+.mail-workspace {
+  background: var(--lg-island);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  border: 1px solid var(--lg-border);
+  border-radius: 20px;
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+}
+
+.mail-folder-bar {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.mail-card {
+  background: var(--lg-island-card);
+  border-color: var(--lg-border);
+}
+
+/* ==========================================================================
+   v3.1.0 — Tasks · Limited（期限與帳單收納區）
+   ========================================================================== */
+
+.limited-bills-box {
+  background: var(--lg-pill-bg);
+  border: 1px solid var(--lg-border);
+  border-radius: 16px;
+  padding: 9px 10px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--lg-specular);
+}
+
+.limited-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 2px;
+}
+
+.limited-box-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.limited-summary-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bill-badge-bg);
+  color: var(--bill-badge-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.limited-summary-badge.all-paid {
+  background: var(--task-badge-bg);
+  color: var(--task-badge-text);
+}
+
+.limited-bills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.limited-bill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: var(--lg-island-card);
+  border: 1px solid var(--lg-border);
+  transition: transform 0.14s ease, border-color 0.14s ease, opacity 0.16s ease;
+}
+
+.limited-bill-row:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-0.5px);
+}
+
+.limited-bill-row.is-paid {
+  opacity: 0.62;
+}
+
+.limited-bill-row.is-paid .limited-bill-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.limited-bill-check {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1.8px solid var(--accent);
+  background: transparent;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.limited-bill-check:hover {
+  transform: scale(1.08);
+  background: var(--accent-soft);
+}
+
+.limited-bill-check.checked {
+  background: var(--dot-task, #059669);
+  border-color: var(--dot-task, #059669);
+}
+
+.limited-bill-check svg {
+  width: 10px;
+  height: 10px;
+}
+
+.limited-bill-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.limited-bill-title {
+  font-size: 12.2px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.limited-bill-amt {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  color: var(--bill-badge-text);
+}
+
+.limited-bill-row.is-paid .limited-bill-amt {
+  color: var(--task-badge-text);
+}
+
+.limited-bill-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.limited-due-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.limited-due-chip.is-urgent {
+  background: var(--bill-badge-bg);
+  color: var(--bill-badge-text);
+}
+
+.limited-due-chip.is-paid {
+  background: var(--task-badge-bg);
+  color: var(--task-badge-text);
+}
+
+.limited-bill-link,
+.limited-bill-edit {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.limited-bill-link:hover,
+.limited-bill-edit:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.limited-bill-edit svg {
+  width: 12px;
+  height: 12px;
+}
+
+
 
 
 

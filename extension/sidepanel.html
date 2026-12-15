@@ -199,16 +199,12 @@
         </button>
       </div>
 
-      <!-- 篩選分頁 -->
+      <!-- 篩選分頁（帳單已統一收進 Tasks → Limited） -->
       <div class="filter-bar" role="tablist" aria-label="項目篩選">
         <button class="filter-pill active" data-filter="all" role="tab" aria-selected="true">全部 <span id="countAll" class="pill-count">0</span></button>
-        <button class="filter-pill" data-filter="bills" role="tab" aria-selected="false">繳費 <span id="countBills" class="pill-count">0</span></button>
         <button class="filter-pill" data-filter="events" role="tab" aria-selected="false">行程 <span id="countEvents" class="pill-count">0</span></button>
         <button class="filter-pill" data-filter="tasks" role="tab" aria-selected="false">Tasks <span id="countTasks" class="pill-count">0</span></button>
       </div>
-
-      <!-- 本月帳單待繳總金額統計條（有帳單時顯示，點擊跳至最近待繳日） -->
-      <button id="monthlyBillSummary" class="monthly-bill-summary hidden" type="button" title="點擊跳至本月最近一筆待繳帳單"></button>
 
       <!-- 可捲動的詳細內容區 -->
       <div id="agendaScroll" class="agenda-scroll">
@@ -220,15 +216,7 @@
           <div id="holidaysList" class="item-list"></div>
         </div>
 
-        <!-- 繳費區塊 -->
-        <div id="billsGroup" class="agenda-group hidden">
-          <div class="group-label">
-            <span class="group-title">Gmail 自動繳費提醒</span>
-          </div>
-          <div id="billsList" class="item-list"></div>
-        </div>
-
-        <!-- 行程區塊 -->
+        <!-- 行程區塊（純淨呈現每日行程，零帳單干擾） -->
         <div id="eventsGroup" class="agenda-group hidden">
           <div class="group-label">
             <span class="group-title">行程安排</span>
@@ -236,11 +224,21 @@
           <div id="eventsList" class="item-list"></div>
         </div>
 
-        <!-- Google Tasks 區塊 -->
+        <!-- Google Tasks 區塊（內含 Limited：期限與帳單） -->
         <div id="tasksGroup" class="agenda-group hidden">
           <div class="group-label">
-            <span class="group-title">Google Tasks 待辦</span>
+            <span class="group-title">Tasks 待辦</span>
           </div>
+
+          <!-- Limited：所有 Gmail 帳單與 Limited 清單項目統一收納在此 -->
+          <div id="limitedBillsBox" class="limited-bills-box hidden">
+            <div class="limited-box-head">
+              <span class="limited-box-title">Limited · 期限與帳單</span>
+              <span id="limitedSummaryBadge" class="limited-summary-badge"></span>
+            </div>
+            <div id="limitedBillsList" class="limited-bills-list"></div>
+          </div>
+
           <div id="tasksList" class="item-list"></div>
         </div>
 
@@ -919,7 +917,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.0.0</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
