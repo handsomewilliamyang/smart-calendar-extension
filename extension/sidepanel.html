@@ -142,12 +142,8 @@
       <div id="weekdayRow" class="weekday-row"></div>
       <div id="calendarGrid" class="calendar-grid" role="grid"></div>
       <div class="calendar-footer">
-        <div class="cal-filter-header">
+        <div class="cal-filter-header hidden" aria-hidden="true">
           <span class="cal-filter-title">
-            <svg class="legend-cal-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2.2 3.5h11.6L9.5 8.4v3.9l-3 1.4V8.4L2.2 3.5Z"/>
-            </svg>
-            <span>篩選日曆</span>
             <span id="calFilterCount" class="cal-filter-count"></span>
           </span>
           <span id="syncStatusText" class="sync-status" data-sync-state="idle">尚未同步</span>
@@ -896,7 +892,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.5</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.6</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>

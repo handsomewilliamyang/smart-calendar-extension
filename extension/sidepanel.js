@@ -1511,6 +1511,9 @@
     const mm = String(dt.getMinutes()).padStart(2, '0');
     el.syncStatusText.textContent = `已同步 ${hh}:${mm}`;
     el.syncStatusText.dataset.syncState = 'synced';
+    if (el.refreshBtn) {
+      el.refreshBtn.title = `同步行程、待辦、天氣並掃描 Gmail 新帳單 (R) · 上次同步 ${hh}:${mm}`;
+    }
   }
 
   /* ========================================================================
