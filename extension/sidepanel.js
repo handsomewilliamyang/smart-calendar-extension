@@ -31,6 +31,7 @@
     showBadge: true,
     desktopNotifications: true,
     showHolidays: true,
+    showTasks: true,
     deletedHolidayIds: [],
     customHolidays: [],
     hiddenCalendars: [],
@@ -192,8 +193,7 @@
 
     weekdayRow: document.getElementById('weekdayRow'),
     calendarGrid: document.getElementById('calendarGrid'),
-    toggleCalFilterBtn: document.getElementById('toggleCalFilterBtn'),
-    toggleCalFilterLabel: document.getElementById('toggleCalFilterLabel'),
+    calFilterCount: document.getElementById('calFilterCount'),
     calendarFilterDrawer: document.getElementById('calendarFilterDrawer'),
     syncStatusText: document.getElementById('syncStatusText'),
 
@@ -1636,62 +1636,115 @@
     renderAgenda();
   }
 
+  function getVisibleTasks() {
+    return state.settings.showTasks === false ? [] : (state.tasks || []);
+  }
+
+  function isBirthdayCalendarMeta(cal) {
+    const id = String((cal && cal.id) || '');
+    const name = String((cal && cal.name) || '');
+    return id === '__birthdays__' || /#contacts@group\.v\.calendar\.google\.com/i.test(id) || /^Birthdays$|^生日$/i.test(name);
+  }
+
   function renderCalendarFilterUI() {
     const cals = getAvailableCalendars();
-    const drawerOpen = Boolean(el.calendarFilterDrawer && !el.calendarFilterDrawer.classList.contains('hidden'));
     const settingsOpen = Boolean(el.settingsModal && !el.settingsModal.classList.contains('hidden'));
 
-    // 1. 月曆下方快速篩選抽屜（僅在展開時渲染 DOM，收合時釋放）
+    // 1. 月曆下方常駐快速篩選列（直接顯示 Google 日曆、生日、Tasks 與專屬假期，一鍵勾選）
     if (el.calendarFilterDrawer) {
-      if (!drawerOpen) {
-        if (el.calendarFilterDrawer.childNodes.length > 0) {
-          el.calendarFilterDrawer.innerHTML = '';
-        }
-      } else {
-        const frag = document.createDocumentFragment();
-        if (cals.length === 0) {
-          const msg = document.createElement('span');
-          msg.className = 'helper-inline';
-          msg.textContent = '同步 Google 行事曆後即可在此勾選顯示的日曆';
-          frag.appendChild(msg);
-        } else {
-          cals.forEach((cal) => {
-            const hidden = isCalendarHidden(cal.id, cal.name);
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'cal-chip' + (hidden ? ' is-hidden-cal' : '');
-            chip.title = hidden ? `點擊顯示「${cal.name}」` : `點擊隱藏「${cal.name}」`;
+      el.calendarFilterDrawer.classList.remove('hidden');
+      const frag = document.createDocumentFragment();
+      const filterCals = cals.slice();
 
-            const sw = document.createElement('span');
-            sw.className = 'cal-chip-swatch';
-            sw.style.backgroundColor = cal.color;
-
-            const lbl = document.createElement('span');
-            lbl.textContent = cal.name;
-
-            chip.appendChild(sw);
-            chip.appendChild(lbl);
-            chip.addEventListener('click', () => toggleCalendarVisibility(cal));
-            frag.appendChild(chip);
-          });
-        }
-        el.calendarFilterDrawer.replaceChildren(frag);
+      // 確保永遠都有「生日」快選晶片（即使該月份沒有生日事件也能直接開關）
+      if (!filterCals.some(isBirthdayCalendarMeta)) {
+        filterCals.push({
+          id: '__birthdays__',
+          name: 'Birthdays',
+          color: getEffectiveCalendarColor('__birthdays__', 'Birthdays', '#8e24aa'),
+          writable: false,
+          isPrimary: false
+        });
       }
-    }
 
-    // 更新按鈕上顯示的隱藏數量提示
-    if (el.toggleCalFilterBtn) {
-      const hiddenCount = cals.filter((c) => isCalendarHidden(c.id, c.name)).length;
-      const labelText = hiddenCount > 0
-        ? `篩選日曆 (${cals.length - hiddenCount}/${cals.length})`
-        : '篩選日曆';
-      if (el.toggleCalFilterLabel) {
-        el.toggleCalFilterLabel.textContent = labelText;
-      } else {
-        el.toggleCalFilterBtn.textContent = `${labelText} ${drawerOpen ? '▴' : '▾'}`;
+      let hiddenTotal = 0;
+      const totalItems = filterCals.length + 2; // + Tasks + 專屬假期
+
+      filterCals.forEach((cal) => {
+        const hidden = isCalendarHidden(cal.id, cal.name);
+        if (hidden) hiddenTotal += 1;
+        const isBday = isBirthdayCalendarMeta(cal);
+        const displayName = isBday ? '🎂 生日' : cal.name;
+
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'cal-chip' + (hidden ? ' is-hidden-cal' : '');
+        chip.title = hidden ? `點擊顯示「${displayName}」` : `點擊隱藏「${displayName}」`;
+
+        const sw = document.createElement('span');
+        sw.className = 'cal-chip-swatch';
+        sw.style.backgroundColor = cal.color;
+
+        const lbl = document.createElement('span');
+        lbl.textContent = displayName;
+
+        chip.appendChild(sw);
+        chip.appendChild(lbl);
+        chip.addEventListener('click', () => toggleCalendarVisibility(cal));
+        frag.appendChild(chip);
+      });
+
+      // Tasks 開關晶片
+      const tasksHidden = state.settings.showTasks === false;
+      if (tasksHidden) hiddenTotal += 1;
+      const taskChip = document.createElement('button');
+      taskChip.type = 'button';
+      taskChip.className = 'cal-chip' + (tasksHidden ? ' is-hidden-cal' : '');
+      taskChip.title = tasksHidden ? '點擊顯示「Tasks」' : '點擊隱藏「Tasks」';
+      const taskSw = document.createElement('span');
+      taskSw.className = 'cal-chip-swatch';
+      taskSw.style.backgroundColor = '#059669';
+      const taskLbl = document.createElement('span');
+      taskLbl.textContent = 'Tasks';
+      taskChip.appendChild(taskSw);
+      taskChip.appendChild(taskLbl);
+      taskChip.addEventListener('click', async () => {
+        state.settings.showTasks = state.settings.showTasks === false;
+        await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+        renderCalendarFilterUI();
+        renderMonthlyCalendar();
+        renderAgenda();
+      });
+      frag.appendChild(taskChip);
+
+      // 專屬假期開關晶片
+      const holidaysHidden = state.settings.showHolidays === false;
+      if (holidaysHidden) hiddenTotal += 1;
+      const holChip = document.createElement('button');
+      holChip.type = 'button';
+      holChip.className = 'cal-chip' + (holidaysHidden ? ' is-hidden-cal' : '');
+      holChip.title = holidaysHidden ? '點擊顯示「專屬假期」' : '點擊隱藏「專屬假期」';
+      const holRing = document.createElement('span');
+      holRing.className = 'cal-chip-ring';
+      const holLbl = document.createElement('span');
+      holLbl.textContent = '專屬假期';
+      holChip.appendChild(holRing);
+      holChip.appendChild(holLbl);
+      holChip.addEventListener('click', async () => {
+        state.settings.showHolidays = state.settings.showHolidays === false;
+        if (el.showHolidaysToggle) el.showHolidaysToggle.checked = state.settings.showHolidays;
+        await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+        renderCalendarFilterUI();
+        renderMonthlyCalendar();
+        renderAgenda();
+      });
+      frag.appendChild(holChip);
+
+      el.calendarFilterDrawer.replaceChildren(frag);
+
+      if (el.calFilterCount) {
+        el.calFilterCount.textContent = hiddenTotal > 0 ? `(${totalItems - hiddenTotal}/${totalItems})` : '';
       }
-      el.toggleCalFilterBtn.setAttribute('aria-expanded', String(drawerOpen));
-      el.toggleCalFilterBtn.classList.toggle('active', drawerOpen || hiddenCount > 0);
     }
 
     // 2. 設定抽屜內的勾選清單（僅在設定視窗開啟時渲染，避免平時佔用隱藏 DOM）
@@ -2139,7 +2192,7 @@
       }
     });
 
-    state.tasks.forEach((t) => {
+    getVisibleTasks().forEach((t) => {
       if (t.dueDate) {
         const m = ensure(t.dueDate);
         m.hasTask = true;
@@ -2277,19 +2330,20 @@
       });
     const unpaidMonthBills = monthBills.filter((ev) => !ev.isPaid);
 
-    const dayTasks = state.tasks
+    const visibleTasks = getVisibleTasks();
+    const dayTasks = visibleTasks
       .filter((t) => t.dueDate === state.selectedDateKey)
       .sort((a, b) => Number(a.completed) - Number(b.completed));
 
     // 在「全部」分頁僅顯示當日帳單（零干擾）；切到「Tasks」分頁則在 Limited 內顯示本月所有帳單
     const isTasksTab = state.activeFilter === 'tasks';
-    const limitedBillsToShow = isTasksTab ? monthBills : dayBills;
+    const limitedBillsToShow = state.settings.showTasks === false ? [] : (isTasksTab ? monthBills : dayBills);
 
     renderNextEventCountdown(dayEvents);
 
     // Update filter counts（帳單併入 Tasks 計數）
-    const taskPillCount = dayTasks.length + (dayBills.length > 0 ? dayBills.length : unpaidMonthBills.length);
-    el.countAll.textContent = String(dayEvents.length + dayBills.length + dayTasks.length);
+    const taskPillCount = dayTasks.length + (state.settings.showTasks === false ? 0 : (dayBills.length > 0 ? dayBills.length : unpaidMonthBills.length));
+    el.countAll.textContent = String(dayEvents.length + (state.settings.showTasks === false ? 0 : dayBills.length) + dayTasks.length);
     el.countEvents.textContent = String(dayEvents.length);
     el.countTasks.textContent = String(taskPillCount);
 
@@ -2317,7 +2371,7 @@
     el.emptyDayState.classList.toggle('hidden', anyShown);
 
     // Render backlog (undated or overdue incomplete tasks not already shown today)
-    const backlogTasks = state.tasks.filter((t) => {
+    const backlogTasks = visibleTasks.filter((t) => {
       if (t.completed) return false;
       if (t.dueDate === state.selectedDateKey) return false;
       return !t.dueDate || t.dueDate < state.todayKey;
@@ -4952,11 +5006,6 @@
       }
       if (el.weatherDetailDrawer && !el.weatherDetailDrawer.classList.contains('hidden')) {
         toggleWeatherDetailDrawer();
-        return;
-      }
-      if (!el.calendarFilterDrawer.classList.contains('hidden')) {
-        el.calendarFilterDrawer.classList.add('hidden');
-        renderCalendarFilterUI();
       }
       return;
     }
@@ -5417,18 +5466,22 @@
     });
     el.useGpsBtn.addEventListener('click', handleUseGps);
 
-    // Calendar filter quick drawer toggle
-    el.toggleCalFilterBtn.addEventListener('click', () => {
-      const willOpen = el.calendarFilterDrawer.classList.contains('hidden');
-      el.calendarFilterDrawer.classList.toggle('hidden', !willOpen);
-      el.toggleCalFilterBtn.setAttribute('aria-expanded', String(willOpen));
-      renderCalendarFilterUI();
+    // 點擊日期欄位任意位置（不限右側小月曆圖示）即自動彈出日期選擇器
+    document.querySelectorAll('input[type="date"]').forEach((dateInput) => {
+      dateInput.addEventListener('click', () => {
+        if (typeof dateInput.showPicker === 'function') {
+          try {
+            dateInput.showPicker();
+          } catch {}
+        }
+      });
     });
 
     // Holiday Manager controls
     el.showHolidaysToggle.addEventListener('change', async () => {
       state.settings.showHolidays = el.showHolidaysToggle.checked;
       await storageSet(STORAGE_KEY_SETTINGS, state.settings);
+      renderCalendarFilterUI();
       renderMonthlyCalendar();
       renderAgenda();
     });
