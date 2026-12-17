@@ -4406,8 +4406,12 @@
     });
     if (target === 'account') renderCalendarFilterUI();
     if (target === 'holidays') renderHolidayManager();
-    if (target === 'mail' && window.SmartCalMail && typeof window.SmartCalMail.onSettingsTabVisible === 'function') {
-      window.SmartCalMail.onSettingsTabVisible();
+    if (target === 'mail') {
+      if (window.SmartCalMail && typeof window.SmartCalMail.onSettingsTabVisible === 'function') {
+        window.SmartCalMail.onSettingsTabVisible();
+      } else {
+        ensureMailModule().then((m) => m && m.onSettingsTabVisible && m.onSettingsTabVisible());
+      }
     }
   }
 
@@ -5659,6 +5663,73 @@
     }
   };
 
+  // 延遲載入 mail.js（首屏日曆免解析 109KB 郵件腳本，點「郵件」或瀏覽器空閒時自動載入）
+  let mailScriptPromise = null;
+  function ensureMailModule() {
+    if (window.SmartCalMail) {
+      return Promise.resolve(window.SmartCalMail.ready ? window.SmartCalMail.ready().then(() => window.SmartCalMail) : window.SmartCalMail);
+    }
+    if (mailScriptPromise) return mailScriptPromise;
+    mailScriptPromise = new Promise((resolve) => {
+      const src = (document.body && document.body.dataset.mailSrc) || 'mail.js';
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.onload = () => {
+        if (window.SmartCalMail && typeof window.SmartCalMail.ready === 'function') {
+          window.SmartCalMail.ready().then(() => resolve(window.SmartCalMail));
+        } else {
+          resolve(window.SmartCalMail || null);
+        }
+      };
+      script.onerror = () => {
+        mailScriptPromise = null;
+        resolve(null);
+      };
+      document.body.appendChild(script);
+    });
+    return mailScriptPromise;
+  }
+
+  function setupPerformanceBoot() {
+    // 1. 在線上部署環境（GitHub Pages / localhost）註冊輕量 Service Worker，達成 0ms 本機秒開
+    if (
+      'serviceWorker' in navigator &&
+      (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')
+    ) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // 2. 在 mail.js 尚未載入前，若使用者立刻點「郵件」或按 Alt+2，即時按需載入並無縫切換
+    const mailTabBtn = document.getElementById('viewTabMail');
+    if (mailTabBtn) {
+      mailTabBtn.addEventListener('click', () => {
+        if (!window.SmartCalMail) {
+          ensureMailModule().then((m) => m && m.setView && m.setView('mail'));
+        }
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '2' && !window.SmartCalMail) {
+        e.preventDefault();
+        ensureMailModule().then((m) => m && m.setView && m.setView('mail'));
+      }
+    });
+
+    // 3. 若網址指定 ?view=mail 立刻載入，否則等日曆首屏完成後在空閒時間預載
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'mail') {
+      ensureMailModule();
+    } else if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(() => ensureMailModule(), { timeout: 1400 });
+    } else {
+      setTimeout(() => ensureMailModule(), 700);
+    }
+  }
+
   // Boot
-  document.addEventListener('DOMContentLoaded', init);
+  document.addEventListener('DOMContentLoaded', () => {
+    init();
+    setupPerformanceBoot();
+  });
 })();

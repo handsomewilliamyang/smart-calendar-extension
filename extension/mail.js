@@ -2659,17 +2659,28 @@
     }
   }
 
+  let initPromise = null;
+  function bootMailModule() {
+    if (!initPromise) {
+      initPromise = initMailModule().catch((err) => console.error('Mail module init error:', err));
+    }
+    return initPromise;
+  }
+
   window.SmartCalMail = {
     onSettingsOpen: populateMailSettingsUI,
     onSettingsTabVisible: populateMailSettingsUI,
     onSettingsSave: saveMailSettingsFromUI,
     setView: setAppView,
-    syncNow: () => syncGmail({ force: true })
+    syncNow: () => syncGmail({ force: true }),
+    ready: () => bootMailModule()
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(() => {
-      initMailModule().catch((err) => console.error('Mail module init error:', err));
-    }, 60);
-  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(bootMailModule, 40);
+    });
+  } else {
+    bootMailModule();
+  }
 })();

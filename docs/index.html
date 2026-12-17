@@ -1,1221 +1,1074 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Calendar 智慧月曆 & Gmail 收件匣</title>
-  <meta name="description" content="整合 Google 行事曆、Gmail 收件匣與智慧整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
-  <link rel="stylesheet" href="sidepanel.css?v=3.1.6" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smart Calendar 智慧月曆 & Gmail 收件匣</title>
+<meta name="description" content="整合 Google 行事曆、Gmail 收件匣與智慧整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d94f3d'/%3E%3Crect x='6' y='8' width='20' height='18' rx='4' fill='%23fff'/%3E%3Cpath d='M6 13h20' stroke='%23d94f3d' stroke-width='2'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="sidepanel.css?v=4.0.0" />
 </head>
-<body>
-  <div id="app" class="app-shell" data-view="calendar">
-    <!-- 頂部導覽與天氣列 -->
-    <header class="top-header">
-      <div class="header-row">
-        <div class="header-left-group">
-          <div class="app-view-switcher" role="tablist" aria-label="主模式切換">
-            <button type="button" id="viewTabCalendar" class="app-view-btn active" data-app-view="calendar" role="tab" aria-selected="true" title="月曆與待辦 (Alt+1)">
-              <span>📅</span><span class="app-view-label">日曆</span>
-            </button>
-            <button type="button" id="viewTabMail" class="app-view-btn" data-app-view="mail" role="tab" aria-selected="false" title="Gmail 收件匣與智慧整理 (Alt+2)">
-              <span>📬</span><span class="app-view-label">郵件</span>
-              <span id="mailNavUnreadBadge" class="mail-nav-badge hidden">0</span>
-            </button>
-          </div>
-
-          <div id="calendarHeaderNav" class="month-nav">
-            <h1 id="monthTitle" class="month-title">2026年 12月</h1>
-            <div class="nav-controls" role="group" aria-label="月份切換">
-              <button id="prevMonthBtn" class="icon-btn" title="上個月" aria-label="上個月">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 15L7.5 10L12.5 5"/></svg>
-              </button>
-              <button id="todayBtn" class="text-btn" title="回到今天">今天</button>
-              <button id="nextMonthBtn" class="icon-btn" title="下個月" aria-label="下個月">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 15L12.5 10L7.5 5"/></svg>
-              </button>
-            </div>
-          </div>
-
-          <div id="mailHeaderTitle" class="mail-header-title hidden">
-            <span class="mail-gmail-icon" aria-hidden="true">M</span>
-            <span id="mailAccountLabel" class="mail-header-heading">Gmail</span>
-            <span id="mailSyncMeta" class="mail-sync-meta">未同步</span>
-          </div>
-        </div>
-
-        <div class="header-actions">
-          <!-- 日曆模式：極簡 4 顆圓形按鈕（搜尋 / Google 日曆月檢視 / 同步＋掃描帳單 / 設定） -->
-          <button id="openSearchBtn" class="icon-btn cal-only-action" title="搜尋行程、帳單與待辦 (/)" aria-label="搜尋">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="9" cy="9" r="5.5"/>
-              <path d="M13.2 13.2 17 17"/>
-            </svg>
-          </button>
-          <a id="openGoogleCalBtn" class="icon-btn cal-only-action" href="https://calendar.google.com/calendar/u/0/r/month" target="_blank" rel="noopener noreferrer" title="開啟 Google 日曆（月檢視）" aria-label="開啟 Google 日曆月檢視">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4.5" width="14" height="12.5" rx="2"/>
-              <path d="M6.5 2.5v3M13.5 2.5v3M3 8.5h14"/>
-              <path d="M11.5 11.5h2.5v2.5M14 11.5l-3.2 3.2"/>
-            </svg>
-          </a>
-          <button id="refreshBtn" class="icon-btn cal-only-action" title="同步行程、待辦、天氣並掃描 Gmail 新帳單 (R)" aria-label="同步並掃描帳單">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
-              <path d="M16.5 3.5v3.5H13"/>
-            </svg>
-          </button>
-
-          <!-- 郵件模式：整理膠囊 + 極簡 3 顆圓形按鈕（搜尋 / 同步 / 設定） -->
-          <button type="button" id="mailSmartCleanBtn" class="mail-clean-pill-btn mail-only-action" title="掃描並一鍵智慧整理收件匣（保單歸檔、信用卡對帳單、逾期舊信與促銷）">
-            <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 2.2 10.6 6.4 14.8 8 10.6 9.6 9 13.8 7.4 9.6 3.2 8 7.4 6.4 9 2.2Z"/>
-              <path d="M14.5 2.5v2.2M13.4 3.6h2.2M3.5 13v1.8M2.6 13.9h1.8"/>
-            </svg>
-            <span>整理</span>
-          </button>
-          <button type="button" id="mailToggleSearchBtn" class="icon-btn mail-only-action" title="搜尋 Gmail 信件 (/)" aria-label="搜尋信件">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="9" cy="9" r="5.5"/>
-              <path d="M13.2 13.2 17 17"/>
-            </svg>
-          </button>
-          <button type="button" id="mailSyncBtn" class="icon-btn mail-only-action" title="重新同步 Gmail" aria-label="同步郵件">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
-              <path d="M16.5 3.5v3.5H13"/>
-            </svg>
-          </button>
-
-          <!-- 共用：設定 -->
-          <button id="settingsBtn" class="icon-btn" title="連線、外觀與偏好設定" aria-label="設定">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="10" cy="10" r="2.7"/>
-              <path d="M16.2 12.1a1.3 1.3 0 0 0 .26 1.43l.05.05a1.55 1.55 0 1 1-2.2 2.2l-.05-.05a1.3 1.3 0 0 0-1.43-.26 1.3 1.3 0 0 0-.78 1.19v.14a1.55 1.55 0 1 1-3.1 0v-.07a1.3 1.3 0 0 0-.85-1.19 1.3 1.3 0 0 0-1.43.26l-.05.05a1.55 1.55 0 1 1-2.2-2.2l.05-.05a1.3 1.3 0 0 0 .26-1.43 1.3 1.3 0 0 0-1.19-.78h-.14a1.55 1.55 0 1 1 0-3.1h.07a1.3 1.3 0 0 0 1.19-.85 1.3 1.3 0 0 0-.26-1.43l-.05-.05a1.55 1.55 0 1 1 2.2-2.2l.05.05a1.3 1.3 0 0 0 1.43.26h.06a1.3 1.3 0 0 0 .78-1.19v-.14a1.55 1.55 0 1 1 3.1 0v.07a1.3 1.3 0 0 0 .78 1.19 1.3 1.3 0 0 0 1.43-.26l.05-.05a1.55 1.55 0 1 1 2.2 2.2l-.05.05a1.3 1.3 0 0 0-.26 1.43v.06a1.3 1.3 0 0 0 1.19.78h.14a1.55 1.55 0 1 1 0 3.1h-.07a1.3 1.3 0 0 0-1.19.78Z"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- 今日天氣與氣溫摘要條（點擊展開 36 小時／多日預報詳情） -->
-      <button id="weatherBar" class="weather-strip" type="button" aria-expanded="false" title="點擊展開天氣預報詳情">
-        <div class="weather-left">
-          <span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
-          <span id="weatherTemp" class="weather-temp">--°</span>
-          <span id="weatherDesc" class="weather-desc">載入天氣中…</span>
-        </div>
-        <div class="weather-right">
-          <span id="weatherRange" class="weather-meta">--° / --°</span>
-          <span id="weatherRain" class="weather-meta">💧 --%</span>
-          <span id="weatherCity" class="weather-city">台北</span>
-          <span class="weather-chevron" aria-hidden="true">▾</span>
-        </div>
-      </button>
-
-      <!-- 可展開天氣預報詳情面板（台灣氣象署 36 小時 3 時段 / Open-Meteo 多日預報） -->
-      <div id="weatherDetailDrawer" class="weather-detail-drawer hidden" aria-label="詳細天氣預報">
-        <div class="weather-detail-top">
-          <div class="weather-detail-heading">
-            <span id="weatherDetailTitle" class="weather-detail-title">天氣預報</span>
-            <span id="weatherDetailMeta" class="weather-detail-meta"></span>
-          </div>
-          <button id="openWeatherSettingsBtn" type="button" class="text-btn weather-settings-link">⚙️ 切換地點／來源</button>
-        </div>
-        <div id="weatherDetailPeriods" class="weather-detail-periods"></div>
-      </div>
-    </header>
-
-    <!-- 示範模式提示條（尚未設定 GAS URL 時顯示） -->
-    <div id="demoBanner" class="demo-banner hidden">
-      <span>目前為<strong>預覽示範資料</strong></span>
-      <button id="openSetupFromBannerBtn" class="demo-link-btn" type="button">綁定 Google 行事曆 →</button>
-    </div>
-
-    <!-- GAS 後端版本過舊提醒條 -->
-    <div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
-      <span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.5.0</strong>，更新部署後可啟用已繳費切換、退訂電子報、轉寄夾檔、稍後提醒與保單自動歸檔</span>
-      <button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
-    </div>
-
-    <div class="app-body">
-    <!-- 左欄 / 上半部：Monthly View 月曆視圖 -->
-    <section class="calendar-section" aria-label="月曆視圖">
-      <div id="weekdayRow" class="weekday-row"></div>
-      <div id="calendarGrid" class="calendar-grid" role="grid"></div>
-      <div class="calendar-footer">
-        <div class="cal-filter-header hidden" aria-hidden="true">
-          <span class="cal-filter-title">
-            <span id="calFilterCount" class="cal-filter-count"></span>
-          </span>
-          <span id="syncStatusText" class="sync-status" data-sync-state="idle">尚未同步</span>
-        </div>
-        <div id="calendarFilterDrawer" class="cal-filter-inline" aria-label="快速篩選顯示的日曆、Tasks 與生日"></div>
-      </div>
-    </section>
-
-    <!-- 右欄 / 下半部：詳細行程、備註、繳費與 Google Tasks -->
-    <main class="agenda-section" aria-label="當日詳細行程">
-      <div class="agenda-header">
-        <div class="agenda-date-group">
-          <h2 id="selectedDateTitle" class="agenda-date-title">12月 9日 週三</h2>
-          <span id="selectedDateBadge" class="date-rel-badge">今天</span>
-          <span id="nextEventCountdown" class="next-event-pill hidden"></span>
-        </div>
-        <button id="openAddModalBtn" class="primary-chip-btn" type="button">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
-          新增
-        </button>
-      </div>
-
-      <!-- 篩選分頁（帳單已統一收進 Tasks → Limited） -->
-      <div class="filter-bar" role="tablist" aria-label="項目篩選">
-        <button class="filter-pill active" data-filter="all" role="tab" aria-selected="true">全部 <span id="countAll" class="pill-count">0</span></button>
-        <button class="filter-pill" data-filter="events" role="tab" aria-selected="false">行程 <span id="countEvents" class="pill-count">0</span></button>
-        <button class="filter-pill" data-filter="tasks" role="tab" aria-selected="false">Tasks <span id="countTasks" class="pill-count">0</span></button>
-      </div>
-
-      <!-- 可捲動的詳細內容區 -->
-      <div id="agendaScroll" class="agenda-scroll">
-        <!-- 台灣／專屬國定假期區塊 -->
-        <div id="holidaysGroup" class="agenda-group hidden">
-          <div class="group-label">
-            <span class="group-title">我的國定假期</span>
-          </div>
-          <div id="holidaysList" class="item-list"></div>
-        </div>
-
-        <!-- 行程區塊（純淨呈現每日行程，零帳單干擾） -->
-        <div id="eventsGroup" class="agenda-group hidden">
-          <div class="group-label">
-            <span class="group-title">行程安排</span>
-          </div>
-          <div id="eventsList" class="item-list"></div>
-        </div>
-
-        <!-- Google Tasks 區塊（內含 Limited：期限與帳單） -->
-        <div id="tasksGroup" class="agenda-group hidden">
-          <div class="group-label">
-            <span class="group-title">Tasks 待辦</span>
-          </div>
-
-          <!-- Limited：所有 Gmail 帳單與 Limited 清單項目統一收納在此 -->
-          <div id="limitedBillsBox" class="limited-bills-box hidden">
-            <div class="limited-box-head">
-              <span class="limited-box-title">Limited · 期限與帳單</span>
-              <span id="limitedSummaryBadge" class="limited-summary-badge"></span>
-            </div>
-            <div id="limitedBillsList" class="limited-bills-list"></div>
-          </div>
-
-          <div id="tasksList" class="item-list"></div>
-        </div>
-
-        <!-- 空狀態 -->
-        <div id="emptyDayState" class="empty-state hidden">
-          <p class="empty-title">這一天沒有安排行程</p>
-          <p class="empty-sub">點擊右上角「新增」，或在下方一句話快速輸入待辦或行程。</p>
-        </div>
-
-        <!-- 一句話智慧快速新增（待辦 / 自然語言解析行程與帳單） -->
-        <div class="quick-add-wrap">
-          <form id="quickTaskForm" class="quick-task-form" autocomplete="off">
-            <span class="quick-task-plus" aria-hidden="true">+</span>
-            <input id="quickTaskInput" type="text" placeholder="快速新增待辦，或輸入「明天 14:30 開會 @星巴克」建立行程…" />
-          </form>
-          <div id="quickAddPreview" class="quick-add-preview hidden" aria-live="polite"></div>
-        </div>
-
-        <!-- 未排程 / 逾期 Tasks 摺疊區 -->
-        <details id="backlogDetails" class="backlog-details hidden">
-          <summary class="backlog-summary">
-            <span>其他未完成 Tasks（逾期 / 未定日期）</span>
-            <div class="backlog-summary-right">
-              <button id="postponeOverdueBtn" type="button" class="postpone-overdue-btn hidden" title="將所有逾期未完成待辦的截止日移到今天">逾期全移至今天</button>
-              <span id="backlogCount" class="pill-count">0</span>
-            </div>
-          </summary>
-          <div id="backlogTasksList" class="item-list backlog-list"></div>
-        </details>
-      </div>
-    </main>
-    </div>
-
-    <!-- Gmail 郵件中心（極簡雙排頂部＋Checker Plus 圓角大卡片＋點入整頁閱讀） -->
-    <section id="mailWorkspace" class="mail-workspace hidden" aria-label="Gmail 收件匣">
-      <!-- 精簡分類列：常用 5 分頁 + 右側「標籤／更多」下拉收納（絕不擠壓裁切） -->
-      <div class="mail-folder-bar">
-        <div class="mail-folder-main" role="tablist" aria-label="Gmail 分類">
-          <button type="button" class="mail-cat-chip active" data-mail-folder="inbox">收件匣</button>
-          <button type="button" class="mail-cat-chip" data-mail-folder="unread">未讀</button>
-          <button type="button" class="mail-cat-chip" data-mail-folder="primary">主要</button>
-          <button type="button" class="mail-cat-chip" data-mail-folder="starred">⭐ 星號</button>
-          <button type="button" class="mail-cat-chip" data-mail-folder="promotions">促銷</button>
-        </div>
-        <div class="mail-folder-right">
-          <select id="mailMoreFolderSelect" class="mail-more-select" aria-label="更多 Gmail 分類與自有標籤">
-            <option value="">🏷️ 標籤／更多 ▾</option>
-            <optgroup label="Gmail 分類">
-              <option value="updates">📰 最新資訊</option>
-              <option value="social">🔔 社交</option>
-              <option value="important">⚡ 重要</option>
-              <option value="sent">📤 已寄出</option>
-            </optgroup>
-            <optgroup id="mailUserLabelsOptGroup" label="我的 Gmail 標籤"></optgroup>
-            <optgroup label="Gmail 規則">
-              <option value="__open_filters__">⚙️ 管理 Gmail 篩選規則 ↗</option>
-            </optgroup>
-          </select>
-          <button type="button" id="mailMarkAllReadBtn" class="icon-btn mail-folder-icon-btn" title="將收件匣未讀信全部標為已讀" aria-label="全部標為已讀">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2.8 10.5l3.2 3.2 6.8-7"/>
-              <path d="M9.8 13.7l7.4-7.4"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- 可收合搜尋列 -->
-      <div id="mailSearchBar" class="mail-search-bar hidden">
-        <div class="mail-search-wrap">
-          <svg class="mail-search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="9" cy="9" r="5.5"/>
-            <path d="M13.2 13.2 17 17"/>
-          </svg>
-          <input id="mailSearchInput" type="text" placeholder="搜尋寄件者、主旨或 Gmail 語法（如 from:銀行 has:attachment）…" autocomplete="off" />
-          <button type="button" id="mailRemoteSearchBtn" class="mail-search-go-btn">搜尋</button>
-          <button type="button" id="mailClearSearchBtn" class="mail-search-clear-btn hidden" aria-label="清除搜尋">✕</button>
-        </div>
-      </div>
-
-      <!-- 郵件連線/示範狀態條 -->
-      <div id="mailStatusBanner" class="mail-status-banner hidden">
-        <span id="mailStatusBannerText"></span>
-        <button type="button" id="openMailSettingsBannerBtn" class="demo-link-btn">設定 Gmail →</button>
-      </div>
-
-      <!-- 多選批次操作列（勾選至少 1 封信時顯示） -->
-      <div id="mailBatchBar" class="mail-batch-bar hidden" role="region" aria-label="批次郵件操作">
-        <div class="mail-batch-left">
-          <span id="mailBatchCount">已選 0 封</span>
-          <button type="button" id="mailBatchSelectAllBtn" class="mail-batch-btn">全選</button>
-        </div>
-        <div class="mail-batch-actions">
-          <button type="button" id="mailBatchReadBtn" class="mail-batch-btn">✓ 已讀</button>
-          <button type="button" id="mailBatchArchiveBtn" class="mail-batch-btn">📦 封存</button>
-          <button type="button" id="mailBatchTrashBtn" class="mail-batch-btn danger">🗑️ 刪除</button>
-          <button type="button" id="mailBatchCancelBtn" class="mail-batch-btn" aria-label="取消選取">✕</button>
-        </div>
-      </div>
-
-      <!-- 視圖 1：Checker Plus 風格單欄大卡片列表（100% 滿寬） -->
-      <div id="mailListView" class="mail-list-view" aria-label="信件列表">
-        <div id="mailListContainer" class="mail-cards-scroll"></div>
-        <button type="button" id="mailFabComposeBtn" class="mail-fab-btn" title="撰寫新信" aria-label="撰寫新信">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-
-      <!-- 視圖 2：點進去後整頁 100% 滿寬看完整一封信 -->
-      <div id="mailReaderView" class="mail-reader-view hidden" aria-label="完整信件內容">
-        <div class="mail-reader-topbar">
-          <button type="button" id="mailReaderBackBtn" class="mail-back-pill" title="返回信件列表 (Esc)">
-            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 15L7.5 10L12.5 5"/></svg>
-            <span>返回</span>
-          </button>
-
-          <div class="mail-reader-actions">
-            <!-- 核心單排圖示操作 -->
-            <button type="button" id="mailActArchiveBtn" class="mail-icon-act-btn" title="封存 (E)" aria-label="封存">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2.8" y="3.5" width="14.4" height="3.6" rx="1"/>
-                <path d="M4.2 7.1v8.2a1.4 1.4 0 0 0 1.4 1.4h8.8a1.4 1.4 0 0 0 1.4-1.4V7.1"/>
-                <path d="M8.2 10.6h3.6"/>
-              </svg>
-            </button>
-            <button type="button" id="mailActTrashBtn" class="mail-icon-act-btn danger" title="刪除至垃圾桶 (#)" aria-label="刪除至垃圾桶">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3.5 5.5h13"/>
-                <path d="M7.5 5.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5"/>
-                <path d="M5.2 5.5l.8 10.3a1.4 1.4 0 0 0 1.4 1.2h5.2a1.4 1.4 0 0 0 1.4-1.2l.8-10.3"/>
-                <path d="M8.4 9v4.6M11.6 9v4.6"/>
-              </svg>
-            </button>
-            <button type="button" id="mailActReadBtn" class="mail-icon-act-btn" title="標為未讀 (U)" aria-label="切換已讀或未讀">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/>
-                <path d="M3.8 6l6.2 4.6L16.2 6"/>
-              </svg>
-            </button>
-            <button type="button" id="mailActStarBtn" class="mail-icon-act-btn" title="加上星號 (S)" aria-label="切換星號">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10 2.8l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.8Z"/>
-              </svg>
-            </button>
-
-            <div class="mail-snooze-wrap">
-              <button type="button" id="mailActSnoozeBtn" class="mail-icon-act-btn" title="稍後處理（Snooze 排程提醒）" aria-label="稍後處理">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="10" cy="10.4" r="6.6"/>
-                  <path d="M10 6.8v3.8l2.5 1.6"/>
-                  <path d="M4.2 4.2 6.4 2.6M15.8 4.2 13.6 2.6"/>
-                </svg>
-              </button>
-              <div id="mailSnoozeMenu" class="mail-snooze-menu hidden" role="menu">
-                <div class="mail-popover-heading">⏰ 封存並設定稍後提醒</div>
-                <button type="button" class="mail-snooze-opt" data-snooze="tonight"><span>🌙 今晚 19:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
-                <button type="button" class="mail-snooze-opt" data-snooze="tomorrow"><span>🌅 明天 09:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
-                <button type="button" class="mail-snooze-opt" data-snooze="nextMonday"><span>📅 下週一 09:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
-                <button type="button" class="mail-snooze-opt" data-snooze="tomorrowTask"><span>✅ 明天待辦</span><span class="mail-snooze-sub">Tasks</span></button>
-              </div>
-            </div>
-
-            <span class="mail-toolbar-sep" aria-hidden="true"></span>
-
-            <!-- 主要動作：回覆 -->
-            <button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆／全部回覆 (R)">
-              <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 5 3 9l4 4"/>
-                <path d="M3.5 9h7.3a4.2 4.2 0 0 1 4.2 4.2V14"/>
-              </svg>
-              <span>回覆</span>
-            </button>
-
-            <!-- 更多動作浮出選單（⋯） -->
-            <div class="mail-more-wrap">
-              <button type="button" id="mailActMoreBtn" class="mail-icon-act-btn" title="更多動作（轉寄、轉行程、標籤、垃圾郵件）" aria-label="更多動作" aria-haspopup="menu" aria-expanded="false">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
-                  <circle cx="4.5" cy="10" r="1.5"/>
-                  <circle cx="10" cy="10" r="1.5"/>
-                  <circle cx="15.5" cy="10" r="1.5"/>
-                </svg>
-              </button>
-              <div id="mailReaderMoreMenu" class="mail-reader-more-menu hidden" role="menu">
-                <button type="button" id="mailActForwardBtn" class="mail-more-opt" role="menuitem">
-                  <span>↪ 轉寄這封信</span>
-                </button>
-                <button type="button" id="mailActToEventBtn" class="mail-more-opt" role="menuitem">
-                  <span>📅 自動擷取轉日曆行程</span>
-                </button>
-                <button type="button" id="mailActToTaskBtn" class="mail-more-opt" role="menuitem">
-                  <span>✅ 轉成 Google Tasks 待辦</span>
-                </button>
-                <div id="mailLabelMenuWrap" class="mail-more-label-wrap hidden">
-                  <select id="mailLabelSelect" class="mail-label-select" aria-label="套用 Gmail 標籤" title="套用 Gmail 原生標籤">
-                    <option value="">🏷️ 套用／移除 Gmail 標籤…</option>
-                  </select>
-                </div>
-                <div class="mail-more-divider"></div>
-                <button type="button" id="mailActSpamBtn" class="mail-more-opt danger" role="menuitem">
-                  <span>🚫 回報為垃圾郵件</span>
-                </button>
-                <a id="mailActOpenWebBtn" class="mail-more-opt" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">
-                  <span>↗ 在 Gmail 網頁版開啟</span>
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="mail-reader-scroll">
-          <div class="mail-reader-card">
-            <div class="mail-reader-header">
-              <div class="mail-reader-subject-row">
-                <h2 id="mailDetailSubject" class="mail-detail-subject">主旨</h2>
-                <div id="mailDetailBadges" class="mail-reader-badges"></div>
-              </div>
-              <div class="mail-detail-sender-row">
-                <div id="mailDetailAvatar" class="mail-avatar mail-avatar-lg" aria-hidden="true">M</div>
-                <div class="mail-detail-meta-col">
-                  <div class="mail-detail-from-line">
-                    <strong id="mailDetailFromName">寄件者</strong>
-                    <span id="mailDetailFromEmail" class="mail-detail-email"></span>
-                    <a id="mailUnsubscribeBtn" class="mail-unsub-btn hidden" href="#" target="_blank" rel="noopener noreferrer" title="開啟官方取消訂閱頁面">🔕 退訂電子報</a>
-                  </div>
-                  <div class="mail-detail-sub-line">
-                    <span id="mailDetailTo" class="mail-detail-to"></span>
-                    <span id="mailDetailDate" class="mail-detail-date"></span>
-                  </div>
-                </div>
-              </div>
-              <div id="mailDetailAttachments" class="mail-attachments hidden"></div>
-            </div>
-
-            <!-- 同討論串先前來回紀錄（多封對話時顯示，點擊可展開閱讀） -->
-            <div id="mailThreadHistory" class="mail-thread-history hidden"></div>
-
-            <!-- 內文格式與深色護眼切換 -->
-            <div class="mail-body-mode-bar">
-              <span id="mailBodyLoadingHint" class="mail-body-hint"></span>
-              <div class="mail-body-mode-toggle">
-                <button type="button" id="mailModeHtmlBtn" class="mail-mode-btn active">完整 HTML</button>
-                <button type="button" id="mailModeTextBtn" class="mail-mode-btn">純文字</button>
-                <button type="button" id="mailModeDarkBtn" class="mail-mode-btn" title="切換 HTML 信件深色護眼模式">🌙 深色</button>
-              </div>
-            </div>
-
-            <!-- 完整信件內容（滿寬沙盒安全隔離閱讀 + 骨架屏載入） -->
-            <div class="mail-body-wrap">
-              <div id="mailBodySkeleton" class="mail-body-skeleton hidden" aria-hidden="true">
-                <div class="skel-line w-65"></div>
-                <div class="skel-line w-95"></div>
-                <div class="skel-line w-85"></div>
-                <div class="skel-line w-75"></div>
-                <div class="skel-spacer"></div>
-                <div class="skel-line w-90"></div>
-                <div class="skel-line w-60"></div>
-              </div>
-              <iframe id="mailHtmlFrame" class="mail-html-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="郵件完整 HTML 內容"></iframe>
-              <pre id="mailPlainBody" class="mail-plain-body hidden"></pre>
-            </div>
-
-            <!-- 快速回覆／全部回覆／轉寄＋夾帶附件區 -->
-            <div id="mailReplyBox" class="mail-reply-box hidden">
-              <div class="mail-reply-head">
-                <span id="mailReplyTargetLabel">回覆給：</span>
-                <div class="mail-reply-mode-tabs" role="tablist" aria-label="回覆模式">
-                  <button type="button" id="mailReplyModeReplyBtn" class="mail-reply-mode-btn active" data-reply-mode="reply">回覆</button>
-                  <button type="button" id="mailReplyModeAllBtn" class="mail-reply-mode-btn" data-reply-mode="replyAll">全部回覆</button>
-                  <button type="button" id="mailReplyModeFwdBtn" class="mail-reply-mode-btn" data-reply-mode="forward">轉寄</button>
-                </div>
-              </div>
-              <div class="mail-reply-fields">
-                <input id="mailReplyToInput" type="email" class="mail-reply-input hidden" placeholder="轉寄收件人 Email（必填，例如 friend@example.com）" />
-                <input id="mailReplyCcInput" type="text" class="mail-reply-input" placeholder="副本 Cc（選填，多筆可用逗號隔開）" />
-              </div>
-              <textarea id="mailReplyTextarea" rows="4" placeholder="輸入回覆內容（轉寄時可留空直接轉寄原信）…"></textarea>
-              <div class="mail-attach-picker-row">
-                <label class="mail-attach-pick-btn">
-                  <input id="mailReplyAttachInput" type="file" multiple class="hidden" />
-                  <span>📎 夾帶附件（最多 3 個 / 6MB）</span>
-                </label>
-                <div id="mailReplyAttachList" class="mail-attach-pending-list"></div>
-              </div>
-              <div class="mail-reply-footer">
-                <button type="button" id="mailReplyCancelBtn" class="secondary-btn">取消</button>
-                <button type="button" id="mailReplySendBtn" class="primary-btn">傳送回覆</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 智慧整理 Gmail 收件匣預覽彈窗（先掃描數量，勾選後才執行刪除、歸檔或封存） -->
-    <div id="mailCleanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailCleanTitle">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 id="mailCleanTitle" class="modal-title">🧹 智慧整理 Gmail 收件匣</h3>
-          <button id="closeCleanModalBtn" class="icon-btn" type="button" aria-label="關閉">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-        <div class="modal-form">
-          <p id="mailCleanScanHint" class="helper-text">正在依 Gmail 原生條件掃描收件匣…</p>
-
-          <div class="mail-clean-checklist">
-            <label class="mail-clean-row accent-row">
-              <input id="cleanOptPolicies" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>🛡️ 電子保單／投保通知（自動標記並永久存入「保單資訊」，絕不刪除）</span>
-                  <span id="cleanCountPolicies" class="mail-clean-badge">--</span>
-                </div>
-                <div id="cleanSamplesPolicies" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row danger-row">
-              <input id="cleanOptCcOld" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>💳 超過 1 個月的信用卡對帳單（未加星號 → 自動刪除／移至垃圾桶）</span>
-                  <span id="cleanCountCcOld" class="mail-clean-badge danger">--</span>
-                </div>
-                <div id="cleanSamplesCcOld" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row accent-row">
-              <input id="cleanOptCcRecent" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>🗂️ 1 個月內的信用卡對帳單（標記並存入「信用卡資訊」分類）</span>
-                  <span id="cleanCountCcRecent" class="mail-clean-badge">--</span>
-                </div>
-                <div id="cleanSamplesCcRecent" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row danger-row">
-              <input id="cleanOptTrash14d" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span class="mail-clean-inline-title">
-                    <span>🗑️ 超過</span>
-                    <select id="cleanTrashDaysSelect" class="mail-clean-days-select" aria-label="選擇超過幾天直接刪除">
-                      <option value="3">3 天</option>
-                      <option value="7">7 天</option>
-                      <option value="14" selected>14 天</option>
-                      <option value="30">30 天</option>
-                    </select>
-                    <span>的其他收件匣信件（未加星號 → 直接刪除）</span>
-                  </span>
-                  <span id="cleanCountTrash14d" class="mail-clean-badge danger">--</span>
-                </div>
-                <div id="cleanSamplesTrash14d" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row">
-              <input id="cleanOptPromotions" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>📢 過期促銷信件（Gmail 原生促銷，超過 7 天且未加星號）</span>
-                  <span id="cleanCountPromotions" class="mail-clean-badge">--</span>
-                </div>
-                <div id="cleanSamplesPromotions" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row">
-              <input id="cleanOptSocial" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>🔔 過期社交通知（Gmail 原生社交，超過 7 天且未加星號）</span>
-                  <span id="cleanCountSocial" class="mail-clean-badge">--</span>
-                </div>
-                <div id="cleanSamplesSocial" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row">
-              <input id="cleanOptOtp" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>🔐 過期驗證碼／安全登入通知（超過 3 天且未加星號）</span>
-                  <span id="cleanCountOtp" class="mail-clean-badge">--</span>
-                </div>
-                <div id="cleanSamplesOtp" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row">
-              <input id="cleanOptReadUpdates" type="checkbox" />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>📰 舊已讀通知信（Gmail 最新資訊，超過 14 天且已讀未加星號）</span>
-                  <span id="cleanCountReadUpdates" class="mail-clean-badge">--</span>
-                </div>
-                <div id="cleanSamplesReadUpdates" class="mail-clean-samples"></div>
-              </div>
-            </label>
-
-            <label class="mail-clean-row">
-              <input id="cleanOptBills" type="checkbox" checked />
-              <div class="mail-clean-info">
-                <div class="mail-clean-head">
-                  <span>📅 順便掃描新帳單並寫入 Google 日曆</span>
-                  <span class="mail-clean-badge">自動防重複</span>
-                </div>
-              </div>
-            </label>
-          </div>
-
-          <p id="mailCleanFooterHint" class="helper-text">🛡️ <strong>已加星號（★）</strong>與<strong>「保單資訊」</strong>一律永久保留。1 個月內信用卡對帳單會先安全歸檔至「信用卡資訊」，不受舊信刪除影響；移至垃圾桶的信件在 30 天內皆可於 Gmail 垃圾桶復原。</p>
-
-          <div class="modal-footer">
-            <button type="button" id="cancelCleanBtn" class="secondary-btn">取消</button>
-            <button type="button" id="runCleanConfirmBtn" class="primary-btn">🧹 立即執行已勾選項目</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 撰寫新信彈窗（純 Gmail） -->
-    <div id="mailComposeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailComposeTitle">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 id="mailComposeTitle" class="modal-title">✉️ 撰寫 Gmail 新信</h3>
-          <button id="closeComposeModalBtn" class="icon-btn" type="button" aria-label="關閉">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-        <form id="mailComposeForm" class="modal-form">
-          <div class="field-row">
-            <div class="field">
-              <label for="composeToInput">收件人 (To)</label>
-              <input id="composeToInput" type="email" required placeholder="recipient@example.com" />
-            </div>
-            <div class="field">
-              <label for="composeCcInput">副本 (Cc，選填)</label>
-              <input id="composeCcInput" type="text" placeholder="cc@example.com" />
-            </div>
-          </div>
-          <div class="field">
-            <label for="composeSubjectInput">主旨</label>
-            <input id="composeSubjectInput" type="text" required placeholder="輸入信件主旨…" />
-          </div>
-          <div class="field">
-            <label for="composeBodyInput">內容</label>
-            <textarea id="composeBodyInput" rows="6" required placeholder="輸入信件內容…"></textarea>
-          </div>
-          <div class="mail-attach-picker-row">
-            <label class="mail-attach-pick-btn">
-              <input id="composeAttachInput" type="file" multiple class="hidden" />
-              <span>📎 夾帶附件（最多 3 個 / 6MB）</span>
-            </label>
-            <div id="composeAttachList" class="mail-attach-pending-list"></div>
-          </div>
-          <div class="modal-footer">
-            <button type="button" id="cancelComposeBtn" class="secondary-btn">取消</button>
-            <button type="submit" id="sendComposeBtn" class="primary-btn">寄出信件</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- 月曆日期滑鼠懸停預覽氣泡 -->
-    <div id="dayHoverPopover" class="day-hover-popover hidden" role="tooltip"></div>
-
-    <!-- Toast 提示訊息 -->
-    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-    <!-- 全域搜尋彈窗 (快捷鍵 / 或 Ctrl+K) -->
-    <div id="searchModal" class="modal-backdrop search-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="全域搜尋">
-      <div class="modal-card search-modal-card">
-        <div class="search-modal-bar">
-          <svg class="search-bar-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="9" cy="9" r="5.5"/>
-            <path d="M13.2 13.2 17 17"/>
-          </svg>
-          <input id="globalSearchInput" type="text" placeholder="搜尋行程、帳單、地點、備註或 Tasks…" autocomplete="off" />
-          <button id="remoteSearchBtn" type="button" class="secondary-btn search-remote-btn" title="連線 Google 日曆搜尋前後一年半">搜整年</button>
-          <button id="closeSearchBtn" class="icon-btn" type="button" aria-label="關閉搜尋">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-        <div id="searchMetaText" class="search-meta-text">輸入關鍵字即時搜尋已快取月份的行程、帳單與待辦</div>
-        <div id="searchResultsList" class="search-results-list"></div>
-      </div>
-    </div>
-
-    <!-- 新增行程 / 繳費 / Task / 專屬假日 彈窗 -->
-    <div id="addModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 id="addModalTitle" class="modal-title">新增項目</h3>
-          <button id="closeAddModalBtn" class="icon-btn" type="button" aria-label="關閉">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-
-        <div id="addTypeSwitcher" class="type-switcher type-switcher-4" role="tablist">
-          <button type="button" class="type-btn active" data-type="event">行程</button>
-          <button type="button" class="type-btn" data-type="bill">繳費</button>
-          <button type="button" class="type-btn" data-type="task">Task</button>
-          <button type="button" class="type-btn" data-type="holiday">專屬假日</button>
-        </div>
-
-        <form id="addItemForm" class="modal-form">
-          <div class="field">
-            <label for="itemTitleInput">標題</label>
-            <input id="itemTitleInput" type="text" required placeholder="例如：專案會議、國泰信用卡繳費…" />
-          </div>
-
-          <div class="field-row">
-            <div class="field">
-              <label id="itemDateLabel" for="itemDateInput">開始日期</label>
-              <input id="itemDateInput" type="date" required />
-            </div>
-            <div id="endDateField" class="field">
-              <label for="itemEndDateInput">結束日期</label>
-              <input id="itemEndDateInput" type="date" />
-            </div>
-          </div>
-
-          <div id="allDayField" class="field checkbox-inline-row">
-            <label class="inline-check">
-              <input id="itemAllDayInput" type="checkbox" />
-              <span>全天事件</span>
-            </label>
-          </div>
-
-          <div id="timeFields" class="field-row">
-            <div class="field">
-              <label for="startTimeBtn">開始時間（24時制）</label>
-              <input id="itemStartTimeInput" type="hidden" value="09:00" />
-              <button id="startTimeBtn" type="button" class="time-trigger-btn" aria-label="選擇開始時間">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="10" cy="10" r="7.5"/>
-                  <path d="M10 6v4.2l2.8 1.7"/>
-                </svg>
-                <span id="startTimeDisplay" class="time-trigger-val">09:00</span>
-              </button>
-            </div>
-            <div class="field">
-              <label for="endTimeBtn">結束時間（24時制）</label>
-              <input id="itemEndTimeInput" type="hidden" value="10:00" />
-              <button id="endTimeBtn" type="button" class="time-trigger-btn" aria-label="選擇結束時間">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="10" cy="10" r="7.5"/>
-                  <path d="M10 6v4.2l2.8 1.7"/>
-                </svg>
-                <span id="endTimeDisplay" class="time-trigger-val">10:00</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="recurrenceReminderRow" class="field-row">
-            <div id="recurrenceField" class="field">
-              <label for="itemRecurrenceSelect">重複</label>
-              <select id="itemRecurrenceSelect">
-                <option value="none">不重複</option>
-                <option value="daily">每天</option>
-                <option value="weekly">每週</option>
-                <option value="monthly">每月</option>
-                <option value="yearly">每年</option>
-              </select>
-            </div>
-            <div id="reminderField" class="field">
-              <label for="itemReminderSelect">提醒</label>
-              <select id="itemReminderSelect">
-                <option value="default">日曆預設</option>
-                <option value="none">不提醒</option>
-                <option value="0">準時提醒</option>
-                <option value="10">10 分鐘前</option>
-                <option value="30">30 分鐘前</option>
-                <option value="60">1 小時前</option>
-                <option value="1440">1 天前</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="recurrenceUntilField" class="field hidden">
-            <label for="itemRecurrenceUntilInput">重複截止日（留空表示持續重複）</label>
-            <input id="itemRecurrenceUntilInput" type="date" />
-          </div>
-
-          <p id="recurringEditHint" class="helper-text hidden">🔁 此為重複行程的單筆實例，更新將套用至此日期。</p>
-
-          <div id="locationField" class="field">
-            <label for="itemLocationInput">地點或會議連結（選填）</label>
-            <input id="itemLocationInput" type="text" placeholder="會議室、地址或 Meet / Zoom 連結" />
-          </div>
-
-          <div id="calendarPickerField" class="field">
-            <label>寫入日曆與顏色</label>
-            <div class="cal-picker-row">
-              <div class="cal-dropdown">
-                <button id="calSelectBtn" type="button" class="cal-select-btn" aria-haspopup="listbox" aria-expanded="false">
-                  <span id="calSelectDot" class="cal-select-dot"></span>
-                  <span id="calSelectLabel" class="cal-select-label">主要日曆</span>
-                  <span class="cal-select-caret" aria-hidden="true">▾</span>
-                </button>
-                <div id="calSelectMenu" class="cal-select-menu hidden" role="listbox"></div>
-              </div>
-
-              <div class="color-dropdown">
-                <button id="eventColorBtn" type="button" class="color-dot-btn" title="行程顏色（預設跟隨日曆）" aria-label="選擇行程顏色">
-                  <span id="eventColorDot" class="color-dot-circle"></span>
-                </button>
-                <div id="eventColorMenu" class="color-palette-menu hidden" role="listbox"></div>
-              </div>
-            </div>
-          </div>
-
-          <div id="taskListField" class="field hidden">
-            <label for="itemTaskListSelect">清單</label>
-            <select id="itemTaskListSelect"></select>
-          </div>
-
-          <div class="field">
-            <label for="itemNotesInput">備註（選填）</label>
-            <textarea id="itemNotesInput" rows="2" placeholder="金額、帳單說明或待辦細節…"></textarea>
-          </div>
-
-          <div class="modal-footer">
-            <button id="deleteEventBtn" type="button" class="text-btn danger-text hidden">刪除行程</button>
-            <div class="modal-footer-right">
-              <button id="cancelAddBtn" type="button" class="secondary-btn">取消</button>
-              <button id="submitAddBtn" type="submit" class="primary-btn">儲存</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- 24 小時制圓形時鐘時間選擇器 -->
-    <div id="clockPickerModal" class="modal-backdrop clock-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clockPickerTitle">
-      <div class="modal-card clock-picker-card">
-        <div class="clock-picker-top">
-          <div class="clock-picker-heading">
-            <h3 id="clockPickerTitle" class="clock-picker-title">選擇開始時間</h3>
-            <span id="clockPickerHint" class="clock-picker-subtitle">24 小時制 · 外圈 1–12 / 內圈 13–00</span>
-          </div>
-          <button id="closeClockPickerBtn" class="icon-btn" type="button" aria-label="關閉時鐘">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-
-        <div class="clock-digital-row" role="tablist" aria-label="切換小時與分鐘">
-          <button id="clockHourChip" type="button" class="clock-digital-chip active" role="tab" aria-selected="true">09</button>
-          <span class="clock-digital-colon" aria-hidden="true">:</span>
-          <button id="clockMinChip" type="button" class="clock-digital-chip" role="tab" aria-selected="false">00</button>
-        </div>
-
-        <div class="clock-dial-wrap">
-          <div id="clockDial" class="clock-dial" aria-label="24小時制時鐘錶盤">
-            <div class="clock-center-dot"></div>
-            <div id="clockHand" class="clock-hand">
-              <div id="clockHandTip" class="clock-hand-tip"></div>
-            </div>
-            <div id="clockNumbersLayer" class="clock-numbers-layer"></div>
-          </div>
-        </div>
-
-        <div id="clockQuickMins" class="clock-quick-mins hidden" aria-label="常用分鐘快選">
-          <button type="button" class="clock-quick-btn" data-min="0">:00</button>
-          <button type="button" class="clock-quick-btn" data-min="15">:15</button>
-          <button type="button" class="clock-quick-btn" data-min="30">:30</button>
-          <button type="button" class="clock-quick-btn" data-min="45">:45</button>
-        </div>
-
-        <div class="modal-footer clock-picker-footer">
-          <button id="clockCancelBtn" type="button" class="secondary-btn">取消</button>
-          <button id="clockConfirmBtn" type="button" class="primary-btn">確定</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 設定抽屜（v2.0 分頁頁籤式設計） -->
-    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
-      <div class="modal-card modal-tall settings-modal-card">
-        <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.6</span></h3>
-          <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-
-        <div class="settings-tab-bar" role="tablist" aria-label="設定分類">
-          <button type="button" class="settings-tab-btn active" data-settings-tab="appearance" role="tab" aria-selected="true">🎨 外觀</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="account" role="tab" aria-selected="false">🔗 日曆</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="mail" role="tab" aria-selected="false">📬 郵件</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="weather" role="tab" aria-selected="false">🌤️ 天氣</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="holidays" role="tab" aria-selected="false">🏮 假期</button>
-        </div>
-
-        <form id="settingsForm" class="modal-form settings-tab-form">
-          <!-- 分頁 1：外觀與顯示 -->
-          <div class="settings-tab-panel" data-settings-panel="appearance">
-            <div id="appearanceSectionTitle" class="settings-section-title">外觀與顯示設定（點選即時套用）</div>
-
-            <div class="field">
-              <label>配色主題</label>
-              <div class="theme-picker-grid" role="group" aria-label="配色主題">
-                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="light">
-                  <span class="theme-dot theme-dot-light" aria-hidden="true"></span>暖紙淺色
-                </button>
-                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="dark">
-                  <span class="theme-dot theme-dot-dark" aria-hidden="true"></span>炭黑深色
-                </button>
-                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="midnight">
-                  <span class="theme-dot theme-dot-midnight" aria-hidden="true"></span>深夜靛藍
-                </button>
-                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="sage">
-                  <span class="theme-dot theme-dot-sage" aria-hidden="true"></span>鼠尾草綠
-                </button>
-                <button type="button" class="theme-chip-btn theme-opt-btn" data-theme="oled">
-                  <span class="theme-dot theme-dot-oled" aria-hidden="true"></span>純黑 OLED
-                </button>
-              </div>
-            </div>
-
-            <div class="field-row">
-              <div class="field">
-                <label>強調色（Accent）</label>
-                <div class="accent-swatch-row" role="group" aria-label="強調色">
-                  <button type="button" class="accent-swatch-btn" data-accent="coral" title="珊瑚紅" style="--sw:#d94f3d"></button>
-                  <button type="button" class="accent-swatch-btn" data-accent="blue" title="鈷藍" style="--sw:#2563eb"></button>
-                  <button type="button" class="accent-swatch-btn" data-accent="emerald" title="翠綠" style="--sw:#059669"></button>
-                  <button type="button" class="accent-swatch-btn" data-accent="violet" title="紫羅蘭" style="--sw:#7c3aed"></button>
-                  <button type="button" class="accent-swatch-btn" data-accent="amber" title="琥珀橘" style="--sw:#d97706"></button>
-                  <button type="button" class="accent-swatch-btn" data-accent="rose" title="玫瑰粉" style="--sw:#e11d48"></button>
-                </div>
-              </div>
-              <div class="field">
-                <label>整體介面大小</label>
-                <div class="appearance-segmented" role="group" aria-label="整體介面大小">
-                  <button type="button" class="seg-opt-btn scale-opt-btn" data-scale="normal">標準</button>
-                  <button type="button" class="seg-opt-btn scale-opt-btn" data-scale="large">放大</button>
-                </div>
-              </div>
-            </div>
-
-            <div id="androidWidgetSettingsField" class="field hidden">
-              <label>Android 桌面小工具外觀</label>
-              <div class="widget-style-grid" role="group" aria-label="Android 桌面小工具外觀">
-                <button type="button" class="widget-style-card" data-widget-style="glass-dark">
-                  <span class="wstyle-swatch wstyle-glass-dark" aria-hidden="true"></span>
-                  <span class="wstyle-label">暗色毛玻璃</span>
-                </button>
-                <button type="button" class="widget-style-card" data-widget-style="glass-light">
-                  <span class="wstyle-swatch wstyle-glass-light" aria-hidden="true"></span>
-                  <span class="wstyle-label">亮色毛玻璃</span>
-                </button>
-                <button type="button" class="widget-style-card" data-widget-style="solid-dark">
-                  <span class="wstyle-swatch wstyle-solid-dark" aria-hidden="true"></span>
-                  <span class="wstyle-label">實色深色</span>
-                </button>
-                <button type="button" class="widget-style-card" data-widget-style="solid-light">
-                  <span class="wstyle-swatch wstyle-solid-light" aria-hidden="true"></span>
-                  <span class="wstyle-label">實色淺色</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="settings-divider"></div>
-            <div class="settings-section-title">月曆與桌面提醒偏好</div>
-
-            <div class="field">
-              <label for="weekStartSelect">每週起始日</label>
-              <select id="weekStartSelect">
-                <option value="0">星期日（日 一 二 三 四 五 六）</option>
-                <option value="1">星期一（一 二 三 四 五 六 日）</option>
-              </select>
-            </div>
-
-            <div class="settings-toggle-stack">
-              <label class="inline-check">
-                <input id="showLunarToggle" type="checkbox" checked />
-                <span>月曆顯示農曆日期與 24 節氣（立春、冬至、初一十五）</span>
-              </label>
-              <label class="inline-check">
-                <input id="showBadgeToggle" type="checkbox" checked />
-                <span>Chrome 圖示雙色徽章（右上紅＝未讀郵件、下方藍＝下場行程時間）</span>
-              </label>
-              <label class="inline-check">
-                <input id="desktopNotifToggle" type="checkbox" checked />
-                <span>會議前 10 分鐘跳出桌面通知（附「直接加入會議」按鈕）</span>
-              </label>
-            </div>
-
-            <div class="settings-btn-row" style="margin-top:8px;">
-              <button id="popoutWinBtn" type="button" class="secondary-btn hidden">🪟 彈出獨立視窗</button>
-              <button id="mailOpenSidePanelBtn" type="button" class="secondary-btn hidden">📐 改在側邊欄開啟</button>
-            </div>
-          </div>
-
-          <!-- 分頁 2：帳號、日曆與備份 -->
-          <div class="settings-tab-panel hidden" data-settings-panel="account">
-            <div class="settings-section-title">Google Apps Script 後端連線</div>
-            <div class="field">
-              <label for="gasUrlInput">Web App 網址</label>
-              <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
-            </div>
-            <div class="field">
-              <label for="gasTokenInput">API Token（與 Code.gs 設定一致）</label>
-              <div class="password-wrap">
-                <input id="gasTokenInput" type="password" placeholder="你自訂的專屬密鑰" />
-                <button id="toggleTokenVisBtn" type="button" class="text-btn">顯示</button>
-              </div>
-            </div>
-
-            <div class="settings-btn-row">
-              <button id="testConnBtn" type="button" class="secondary-btn">測試連線</button>
-              <button id="scanBillsBtn" type="button" class="secondary-btn">💳 立即掃描 Gmail 帳單</button>
-              <button id="manualScanBillsBtn" type="button" class="secondary-btn hidden">立即掃描 Gmail 帳單</button>
-            </div>
-            <p id="connFeedback" class="helper-text"></p>
-
-            <div class="settings-divider"></div>
-            <div class="settings-section-title">顯示的 Google 日曆（自由勾選與改色）</div>
-            <div id="settingsCalendarList" class="cal-settings-list"></div>
-
-            <div class="settings-divider"></div>
-            <div class="settings-section-title">設定備份與跨機還原（JSON）</div>
-            <div class="settings-btn-row">
-              <button id="exportSettingsBtn" type="button" class="secondary-btn">📋 複製設定備份碼</button>
-              <button id="toggleImportBoxBtn" type="button" class="secondary-btn">📥 貼上匯入還原</button>
-            </div>
-            <div id="importBackupBox" class="import-backup-box hidden">
-              <textarea id="importBackupInput" rows="3" placeholder="貼上先前匯出的 Smart Calendar 設定備份碼…"></textarea>
-              <div class="settings-btn-row">
-                <button id="applyImportBackupBtn" type="button" class="primary-btn">套用並還原設定</button>
-              </div>
-            </div>
-            <p id="backupFeedback" class="helper-text"></p>
-          </div>
-
-          <!-- 分頁 3：天氣來源 -->
-          <div class="settings-tab-panel hidden" data-settings-panel="weather">
-            <div class="settings-section-title">天氣資料來源與地點</div>
-
-            <div class="field">
-              <label>天氣來源</label>
-              <div class="appearance-segmented" role="group" aria-label="天氣資料來源">
-                <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="cwa">🇹🇼 台灣氣象署 (CWA)</button>
-                <button type="button" class="seg-opt-btn weather-provider-btn" data-provider="open-meteo">🌐 Open-Meteo（免金鑰）</button>
-              </div>
-            </div>
-
-            <!-- 台灣中央氣象署 (CWA) 設定 -->
-            <div id="cwaSettingsBlock" class="cwa-settings-block hidden">
-              <div class="field">
-                <label for="cwaCitySelect">台灣縣市</label>
-                <select id="cwaCitySelect">
-                  <option value="臺北市">臺北市</option>
-                  <option value="新北市">新北市</option>
-                  <option value="基隆市">基隆市</option>
-                  <option value="桃園市">桃園市</option>
-                  <option value="新竹市">新竹市</option>
-                  <option value="新竹縣">新竹縣</option>
-                  <option value="苗栗縣">苗栗縣</option>
-                  <option value="臺中市">臺中市</option>
-                  <option value="彰化縣">彰化縣</option>
-                  <option value="南投縣">南投縣</option>
-                  <option value="雲林縣">雲林縣</option>
-                  <option value="嘉義市">嘉義市</option>
-                  <option value="嘉義縣">嘉義縣</option>
-                  <option value="臺南市">臺南市</option>
-                  <option value="高雄市">高雄市</option>
-                  <option value="屏東縣">屏東縣</option>
-                  <option value="宜蘭縣">宜蘭縣</option>
-                  <option value="花蓮縣">花蓮縣</option>
-                  <option value="臺東縣">臺東縣</option>
-                  <option value="澎湖縣">澎湖縣</option>
-                  <option value="金門縣">金門縣</option>
-                  <option value="連江縣">連江縣</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="cwaApiKeyInput">中央氣象署 API 授權碼（免費申請）</label>
-                <div class="password-wrap">
-                  <input id="cwaApiKeyInput" type="password" placeholder="CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" />
-                  <button id="toggleCwaKeyVisBtn" type="button" class="text-btn">顯示</button>
-                </div>
-              </div>
-              <div class="settings-btn-row">
-                <button id="testCwaBtn" type="button" class="secondary-btn">測試氣象署連線</button>
-                <a class="text-btn" href="https://opendata.cwa.gov.tw/userLogin" target="_blank" rel="noopener noreferrer">免費申請授權碼 ↗</a>
-              </div>
-              <p id="cwaFeedback" class="helper-text"></p>
-            </div>
-
-            <!-- Open-Meteo 設定 -->
-            <div id="openMeteoSettingsBlock" class="open-meteo-settings-block">
-              <div class="field">
-                <label for="citySearchInput">搜尋城市（中文或英文，例如：台北、台中、Tokyo）</label>
-                <div class="search-row">
-                  <input id="citySearchInput" type="text" placeholder="輸入城市名稱…" />
-                  <button id="searchCityBtn" type="button" class="secondary-btn">搜尋</button>
-                </div>
-                <div id="cityResults" class="city-results hidden"></div>
-              </div>
-              <div class="settings-btn-row">
-                <button id="useGpsBtn" type="button" class="secondary-btn">使用目前位置 (GPS)</button>
-                <span id="currentWeatherLocLabel" class="helper-inline">目前：台北 (25.03, 121.57)</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 分頁 4：專屬假期與快捷鍵 -->
-          <div class="settings-tab-panel hidden" data-settings-panel="holidays">
-            <div class="settings-section-title">我的專屬假期（預設 2026–2027 台灣國定假日）</div>
-            <div class="holiday-mgr-bar">
-              <label class="inline-check">
-                <input id="showHolidaysToggle" type="checkbox" checked />
-                <span>黃色圓圈標示專屬假期</span>
-              </label>
-              <button id="restoreHolidaysBtn" type="button" class="text-btn">還原全部預設</button>
-            </div>
-
-            <div class="holiday-inline-add">
-              <input id="inlineHolidayDate" type="date" aria-label="專屬假日日期" />
-              <input id="inlineHolidayName" type="text" placeholder="新增專屬假日名稱（如特休、生日）" />
-              <button id="inlineHolidayAddBtn" type="button" class="secondary-btn">新增</button>
-            </div>
-
-            <div id="holidayManagerList" class="holiday-manager-list"></div>
-
-            <details id="deletedHolidaysDetails" class="deleted-holidays-details hidden">
-              <summary class="deleted-holidays-summary">
-                <span>已取消的國定假日（點此還原）</span>
-                <span id="deletedHolidaysCount" class="pill-count">0</span>
-              </summary>
-              <div id="deletedHolidaysList" class="holiday-manager-list deleted-list"></div>
-            </details>
-
-            <div class="shortcut-cheatsheet" aria-label="鍵盤快捷鍵說明">
-              <span class="shortcut-title">日曆模式快捷鍵</span>
-              <div class="shortcut-chips">
-                <span><kbd>/</kbd> 搜尋</span>
-                <span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 選日</span>
-                <span><kbd>T</kbd> 今天</span>
-                <span><kbd>N</kbd> 新增</span>
-                <span><kbd>[</kbd><kbd>]</kbd> 換月</span>
-                <span><kbd>R</kbd> 同步</span>
-                <span><kbd>Alt+1/2</kbd> 切日曆/郵件</span>
-                <span><kbd>Esc</kbd> 關閉</span>
-              </div>
-              <span class="shortcut-title" style="margin-top:6px;">郵件模式快捷鍵</span>
-              <div class="shortcut-chips">
-                <span><kbd>J</kbd><kbd>K</kbd> 上下封信</span>
-                <span><kbd>Enter</kbd> 開信</span>
-                <span><kbd>E</kbd> 封存</span>
-                <span><kbd>R</kbd> 回覆</span>
-                <span><kbd>S</kbd> 星號</span>
-                <span><kbd>U</kbd> 未讀</span>
-                <span><kbd>#</kbd> 刪除</span>
-                <span><kbd>C</kbd> 寫新信</span>
-                <span><kbd>/</kbd> 搜信</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 分頁 5：Gmail 郵件與智慧整理設定 -->
-          <div class="settings-tab-panel hidden" data-settings-panel="mail">
-            <div class="settings-section-title">Gmail 收件匣（完全走 Gmail 原生分類與篩選規則）</div>
-            <label class="inline-check">
-              <input id="mailGmailEnabledToggle" type="checkbox" checked />
-              <span>啟用 Gmail 原生收發信（沿用「🔗 日曆」分頁的 GAS 連線，免額外登入）</span>
-            </label>
-            <div class="settings-btn-row">
-              <button id="testGmailMailBtn" type="button" class="secondary-btn">🧪 測試 Gmail 收信</button>
-              <a class="text-btn" href="https://mail.google.com/mail/u/0/#settings/filters" target="_blank" rel="noopener noreferrer">管理 Gmail 篩選規則 ↗</a>
-            </div>
-            <p id="mailGmailStatusText" class="helper-text"></p>
-            <details class="mail-setup-tip">
-              <summary>如何升級 Google Apps Script 至 v2.5.0（與 v3.0 介面相容，1 分鐘）</summary>
-              <ol>
-                <li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
-                <li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
-                <li>若想每天早上自動執行「電子保單永久歸檔＋信用卡對帳單 1 個月歸檔／逾期刪除＋自訂天數舊信刪除＋帳單入曆」，在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
-              </ol>
-            </details>
-
-            <div class="settings-divider"></div>
-            <div class="settings-section-title">智慧整理與桌面通知</div>
-            <div class="settings-toggle-stack">
-              <label class="inline-check">
-                <input id="mailNotifToggle" type="checkbox" checked />
-                <span>收到 Gmail 新重要未讀信件時跳出桌面通知（背景每 3 分鐘自動偵測，點擊直接開啟原信）</span>
-              </label>
-            </div>
-            <p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「✨ 整理」</strong> 可先掃描預覽「保單資訊（永久保護）」、「信用卡對帳單（1 個月內歸檔／逾期刪除）」與「可自訂 3／7／14／30 天舊信刪除」，確認後再執行。</p>
-          </div>
-
-          <div class="modal-footer">
-            <button id="resetDemoBtn" type="button" class="text-btn danger-text">清除連線改用示範</button>
-            <button type="submit" class="primary-btn">儲存設定</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <script src="sidepanel.js?v=3.1.6"></script>
-  <script src="mail.js?v=3.1.6"></script>
+<body data-mail-src="mail.js?v=4.0.0">
+<div id="app" class="app-shell" data-view="calendar">
+<header class="top-header">
+<div class="header-row">
+<div class="header-left-group">
+<div class="app-view-switcher" role="tablist" aria-label="主模式切換">
+<button type="button" id="viewTabCalendar" class="app-view-btn active" data-app-view="calendar" role="tab" aria-selected="true" title="月曆與待辦 (Alt+1)">
+<span>📅</span><span class="app-view-label">日曆</span>
+</button>
+<button type="button" id="viewTabMail" class="app-view-btn" data-app-view="mail" role="tab" aria-selected="false" title="Gmail 收件匣與智慧整理 (Alt+2)">
+<span>📬</span><span class="app-view-label">郵件</span>
+<span id="mailNavUnreadBadge" class="mail-nav-badge hidden">0</span>
+</button>
+</div>
+<div id="calendarHeaderNav" class="month-nav">
+<h1 id="monthTitle" class="month-title">2026年 12月</h1>
+<div class="nav-controls" role="group" aria-label="月份切換">
+<button id="prevMonthBtn" class="icon-btn" title="上個月" aria-label="上個月">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 15L7.5 10L12.5 5"/></svg>
+</button>
+<button id="todayBtn" class="text-btn" title="回到今天">今天</button>
+<button id="nextMonthBtn" class="icon-btn" title="下個月" aria-label="下個月">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 15L12.5 10L7.5 5"/></svg>
+</button>
+</div>
+</div>
+<div id="mailHeaderTitle" class="mail-header-title hidden">
+<span class="mail-gmail-icon" aria-hidden="true">M</span>
+<span id="mailAccountLabel" class="mail-header-heading">Gmail</span>
+<span id="mailSyncMeta" class="mail-sync-meta">未同步</span>
+</div>
+</div>
+<div class="header-actions">
+<button id="openSearchBtn" class="icon-btn cal-only-action" title="搜尋行程、帳單與待辦 (/)" aria-label="搜尋">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="9" cy="9" r="5.5"/>
+<path d="M13.2 13.2 17 17"/>
+</svg>
+</button>
+<a id="openGoogleCalBtn" class="icon-btn cal-only-action" href="https://calendar.google.com/calendar/u/0/r/month" target="_blank" rel="noopener noreferrer" title="開啟 Google 日曆（月檢視）" aria-label="開啟 Google 日曆月檢視">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4.5" width="14" height="12.5" rx="2"/>
+<path d="M6.5 2.5v3M13.5 2.5v3M3 8.5h14"/>
+<path d="M11.5 11.5h2.5v2.5M14 11.5l-3.2 3.2"/>
+</svg>
+</a>
+<button id="refreshBtn" class="icon-btn cal-only-action" title="同步行程、待辦、天氣並掃描 Gmail 新帳單 (R)" aria-label="同步並掃描帳單">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
+<path d="M16.5 3.5v3.5H13"/>
+</svg>
+</button>
+<button type="button" id="mailSmartCleanBtn" class="mail-clean-pill-btn mail-only-action" title="掃描並一鍵智慧整理收件匣（保單歸檔、信用卡對帳單、逾期舊信與促銷）">
+<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M9 2.2 10.6 6.4 14.8 8 10.6 9.6 9 13.8 7.4 9.6 3.2 8 7.4 6.4 9 2.2Z"/>
+<path d="M14.5 2.5v2.2M13.4 3.6h2.2M3.5 13v1.8M2.6 13.9h1.8"/>
+</svg>
+<span>整理</span>
+</button>
+<button type="button" id="mailToggleSearchBtn" class="icon-btn mail-only-action" title="搜尋 Gmail 信件 (/)" aria-label="搜尋信件">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="9" cy="9" r="5.5"/>
+<path d="M13.2 13.2 17 17"/>
+</svg>
+</button>
+<button type="button" id="mailSyncBtn" class="icon-btn mail-only-action" title="重新同步 Gmail" aria-label="同步郵件">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/>
+<path d="M16.5 3.5v3.5H13"/>
+</svg>
+</button>
+<button id="settingsBtn" class="icon-btn" title="連線、外觀與偏好設定" aria-label="設定">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="10" cy="10" r="2.7"/>
+<path d="M16.2 12.1a1.3 1.3 0 0 0 .26 1.43l.05.05a1.55 1.55 0 1 1-2.2 2.2l-.05-.05a1.3 1.3 0 0 0-1.43-.26 1.3 1.3 0 0 0-.78 1.19v.14a1.55 1.55 0 1 1-3.1 0v-.07a1.3 1.3 0 0 0-.85-1.19 1.3 1.3 0 0 0-1.43.26l-.05.05a1.55 1.55 0 1 1-2.2-2.2l.05-.05a1.3 1.3 0 0 0 .26-1.43 1.3 1.3 0 0 0-1.19-.78h-.14a1.55 1.55 0 1 1 0-3.1h.07a1.3 1.3 0 0 0 1.19-.85 1.3 1.3 0 0 0-.26-1.43l-.05-.05a1.55 1.55 0 1 1 2.2-2.2l.05.05a1.3 1.3 0 0 0 1.43.26h.06a1.3 1.3 0 0 0 .78-1.19v-.14a1.55 1.55 0 1 1 3.1 0v.07a1.3 1.3 0 0 0 .78 1.19 1.3 1.3 0 0 0 1.43-.26l.05-.05a1.55 1.55 0 1 1 2.2 2.2l-.05.05a1.3 1.3 0 0 0-.26 1.43v.06a1.3 1.3 0 0 0 1.19.78h.14a1.55 1.55 0 1 1 0 3.1h-.07a1.3 1.3 0 0 0-1.19.78Z"/>
+</svg>
+</button>
+</div>
+</div>
+<button id="weatherBar" class="weather-strip" type="button" aria-expanded="false" title="點擊展開天氣預報詳情">
+<div class="weather-left">
+<span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
+<span id="weatherTemp" class="weather-temp">--°</span>
+<span id="weatherDesc" class="weather-desc">載入天氣中…</span>
+</div>
+<div class="weather-right">
+<span id="weatherRange" class="weather-meta">--° / --°</span>
+<span id="weatherRain" class="weather-meta">💧 --%</span>
+<span id="weatherCity" class="weather-city">台北</span>
+<span class="weather-chevron" aria-hidden="true">▾</span>
+</div>
+</button>
+<div id="weatherDetailDrawer" class="weather-detail-drawer hidden" aria-label="詳細天氣預報">
+<div class="weather-detail-top">
+<div class="weather-detail-heading">
+<span id="weatherDetailTitle" class="weather-detail-title">天氣預報</span>
+<span id="weatherDetailMeta" class="weather-detail-meta"></span>
+</div>
+<button id="openWeatherSettingsBtn" type="button" class="text-btn weather-settings-link">⚙️ 切換地點／來源</button>
+</div>
+<div id="weatherDetailPeriods" class="weather-detail-periods"></div>
+</div>
+</header>
+<div id="demoBanner" class="demo-banner hidden">
+<span>目前為<strong>預覽示範資料</strong></span>
+<button id="openSetupFromBannerBtn" class="demo-link-btn" type="button">綁定 Google 行事曆 →</button>
+</div>
+<div id="gasUpgradeBanner" class="demo-banner upgrade-banner hidden">
+<span>後端 <strong>Code.gs</strong> 尚未更新至 <strong>v2.5.0</strong>，更新部署後可啟用已繳費切換、退訂電子報、轉寄夾檔、稍後提醒與保單自動歸檔</span>
+<button id="dismissGasUpgradeBtn" class="demo-link-btn" type="button">知道了</button>
+</div>
+<div class="app-body">
+<section class="calendar-section" aria-label="月曆視圖">
+<div id="weekdayRow" class="weekday-row"></div>
+<div id="calendarGrid" class="calendar-grid" role="grid"></div>
+<div class="calendar-footer">
+<div class="cal-filter-header hidden" aria-hidden="true">
+<span class="cal-filter-title">
+<span id="calFilterCount" class="cal-filter-count"></span>
+</span>
+<span id="syncStatusText" class="sync-status" data-sync-state="idle">尚未同步</span>
+</div>
+<div id="calendarFilterDrawer" class="cal-filter-inline" aria-label="快速篩選顯示的日曆、Tasks 與生日"></div>
+</div>
+</section>
+<main class="agenda-section" aria-label="當日詳細行程">
+<div class="agenda-header">
+<div class="agenda-date-group">
+<h2 id="selectedDateTitle" class="agenda-date-title">12月 9日 週三</h2>
+<span id="selectedDateBadge" class="date-rel-badge">今天</span>
+<span id="nextEventCountdown" class="next-event-pill hidden"></span>
+</div>
+<button id="openAddModalBtn" class="primary-chip-btn" type="button">
+<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+新增
+</button>
+</div>
+<div class="filter-bar" role="tablist" aria-label="項目篩選">
+<button class="filter-pill active" data-filter="all" role="tab" aria-selected="true">全部 <span id="countAll" class="pill-count">0</span></button>
+<button class="filter-pill" data-filter="events" role="tab" aria-selected="false">行程 <span id="countEvents" class="pill-count">0</span></button>
+<button class="filter-pill" data-filter="tasks" role="tab" aria-selected="false">Tasks <span id="countTasks" class="pill-count">0</span></button>
+</div>
+<div id="agendaScroll" class="agenda-scroll">
+<div id="holidaysGroup" class="agenda-group hidden">
+<div class="group-label">
+<span class="group-title">我的國定假期</span>
+</div>
+<div id="holidaysList" class="item-list"></div>
+</div>
+<div id="eventsGroup" class="agenda-group hidden">
+<div class="group-label">
+<span class="group-title">行程安排</span>
+</div>
+<div id="eventsList" class="item-list"></div>
+</div>
+<div id="tasksGroup" class="agenda-group hidden">
+<div class="group-label">
+<span class="group-title">Tasks 待辦</span>
+</div>
+<div id="limitedBillsBox" class="limited-bills-box hidden">
+<div class="limited-box-head">
+<span class="limited-box-title">Limited · 期限與帳單</span>
+<span id="limitedSummaryBadge" class="limited-summary-badge"></span>
+</div>
+<div id="limitedBillsList" class="limited-bills-list"></div>
+</div>
+<div id="tasksList" class="item-list"></div>
+</div>
+<div id="emptyDayState" class="empty-state hidden">
+<p class="empty-title">這一天沒有安排行程</p>
+<p class="empty-sub">點擊右上角「新增」，或在下方一句話快速輸入待辦或行程。</p>
+</div>
+<div class="quick-add-wrap">
+<form id="quickTaskForm" class="quick-task-form" autocomplete="off">
+<span class="quick-task-plus" aria-hidden="true">+</span>
+<input id="quickTaskInput" type="text" placeholder="快速新增待辦，或輸入「明天 14:30 開會 @星巴克」建立行程…" />
+</form>
+<div id="quickAddPreview" class="quick-add-preview hidden" aria-live="polite"></div>
+</div>
+<details id="backlogDetails" class="backlog-details hidden">
+<summary class="backlog-summary">
+<span>其他未完成 Tasks（逾期 / 未定日期）</span>
+<div class="backlog-summary-right">
+<button id="postponeOverdueBtn" type="button" class="postpone-overdue-btn hidden" title="將所有逾期未完成待辦的截止日移到今天">逾期全移至今天</button>
+<span id="backlogCount" class="pill-count">0</span>
+</div>
+</summary>
+<div id="backlogTasksList" class="item-list backlog-list"></div>
+</details>
+</div>
+</main>
+</div>
+<section id="mailWorkspace" class="mail-workspace hidden" aria-label="Gmail 收件匣">
+<div class="mail-folder-bar">
+<div class="mail-folder-main" role="tablist" aria-label="Gmail 分類">
+<button type="button" class="mail-cat-chip active" data-mail-folder="inbox">收件匣</button>
+<button type="button" class="mail-cat-chip" data-mail-folder="unread">未讀</button>
+<button type="button" class="mail-cat-chip" data-mail-folder="primary">主要</button>
+<button type="button" class="mail-cat-chip" data-mail-folder="starred">⭐ 星號</button>
+<button type="button" class="mail-cat-chip" data-mail-folder="promotions">促銷</button>
+</div>
+<div class="mail-folder-right">
+<select id="mailMoreFolderSelect" class="mail-more-select" aria-label="更多 Gmail 分類與自有標籤">
+<option value="">🏷️ 標籤／更多 ▾</option>
+<optgroup label="Gmail 分類">
+<option value="updates">📰 最新資訊</option>
+<option value="social">🔔 社交</option>
+<option value="important">⚡ 重要</option>
+<option value="sent">📤 已寄出</option>
+</optgroup>
+<optgroup id="mailUserLabelsOptGroup" label="我的 Gmail 標籤"></optgroup>
+<optgroup label="Gmail 規則">
+<option value="__open_filters__">⚙️ 管理 Gmail 篩選規則 ↗</option>
+</optgroup>
+</select>
+<button type="button" id="mailMarkAllReadBtn" class="icon-btn mail-folder-icon-btn" title="將收件匣未讀信全部標為已讀" aria-label="全部標為已讀">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.8 10.5l3.2 3.2 6.8-7"/>
+<path d="M9.8 13.7l7.4-7.4"/>
+</svg>
+</button>
+</div>
+</div>
+<div id="mailSearchBar" class="mail-search-bar hidden">
+<div class="mail-search-wrap">
+<svg class="mail-search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="9" cy="9" r="5.5"/>
+<path d="M13.2 13.2 17 17"/>
+</svg>
+<input id="mailSearchInput" type="text" placeholder="搜尋寄件者、主旨或 Gmail 語法（如 from:銀行 has:attachment）…" autocomplete="off" />
+<button type="button" id="mailRemoteSearchBtn" class="mail-search-go-btn">搜尋</button>
+<button type="button" id="mailClearSearchBtn" class="mail-search-clear-btn hidden" aria-label="清除搜尋">✕</button>
+</div>
+</div>
+<div id="mailStatusBanner" class="mail-status-banner hidden">
+<span id="mailStatusBannerText"></span>
+<button type="button" id="openMailSettingsBannerBtn" class="demo-link-btn">設定 Gmail →</button>
+</div>
+<div id="mailBatchBar" class="mail-batch-bar hidden" role="region" aria-label="批次郵件操作">
+<div class="mail-batch-left">
+<span id="mailBatchCount">已選 0 封</span>
+<button type="button" id="mailBatchSelectAllBtn" class="mail-batch-btn">全選</button>
+</div>
+<div class="mail-batch-actions">
+<button type="button" id="mailBatchReadBtn" class="mail-batch-btn">✓ 已讀</button>
+<button type="button" id="mailBatchArchiveBtn" class="mail-batch-btn">📦 封存</button>
+<button type="button" id="mailBatchTrashBtn" class="mail-batch-btn danger">🗑️ 刪除</button>
+<button type="button" id="mailBatchCancelBtn" class="mail-batch-btn" aria-label="取消選取">✕</button>
+</div>
+</div>
+<div id="mailListView" class="mail-list-view" aria-label="信件列表">
+<div id="mailListContainer" class="mail-cards-scroll"></div>
+<button type="button" id="mailFabComposeBtn" class="mail-fab-btn" title="撰寫新信" aria-label="撰寫新信">
+<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</button>
+</div>
+<div id="mailReaderView" class="mail-reader-view hidden" aria-label="完整信件內容">
+<div class="mail-reader-topbar">
+<button type="button" id="mailReaderBackBtn" class="mail-back-pill" title="返回信件列表 (Esc)">
+<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 15L7.5 10L12.5 5"/></svg>
+<span>返回</span>
+</button>
+<div class="mail-reader-actions">
+<button type="button" id="mailActArchiveBtn" class="mail-icon-act-btn" title="封存 (E)" aria-label="封存">
+<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.8" y="3.5" width="14.4" height="3.6" rx="1"/>
+<path d="M4.2 7.1v8.2a1.4 1.4 0 0 0 1.4 1.4h8.8a1.4 1.4 0 0 0 1.4-1.4V7.1"/>
+<path d="M8.2 10.6h3.6"/>
+</svg>
+</button>
+<button type="button" id="mailActTrashBtn" class="mail-icon-act-btn danger" title="刪除至垃圾桶 (#)" aria-label="刪除至垃圾桶">
+<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.5 5.5h13"/>
+<path d="M7.5 5.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5"/>
+<path d="M5.2 5.5l.8 10.3a1.4 1.4 0 0 0 1.4 1.2h5.2a1.4 1.4 0 0 0 1.4-1.2l.8-10.3"/>
+<path d="M8.4 9v4.6M11.6 9v4.6"/>
+</svg>
+</button>
+<button type="button" id="mailActReadBtn" class="mail-icon-act-btn" title="標為未讀 (U)" aria-label="切換已讀或未讀">
+<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.8" y="4.5" width="14.4" height="11" rx="2"/>
+<path d="M3.8 6l6.2 4.6L16.2 6"/>
+</svg>
+</button>
+<button type="button" id="mailActStarBtn" class="mail-icon-act-btn" title="加上星號 (S)" aria-label="切換星號">
+<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 2.8l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.8Z"/>
+</svg>
+</button>
+<div class="mail-snooze-wrap">
+<button type="button" id="mailActSnoozeBtn" class="mail-icon-act-btn" title="稍後處理（Snooze 排程提醒）" aria-label="稍後處理">
+<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="10" cy="10.4" r="6.6"/>
+<path d="M10 6.8v3.8l2.5 1.6"/>
+<path d="M4.2 4.2 6.4 2.6M15.8 4.2 13.6 2.6"/>
+</svg>
+</button>
+<div id="mailSnoozeMenu" class="mail-snooze-menu hidden" role="menu">
+<div class="mail-popover-heading">⏰ 封存並設定稍後提醒</div>
+<button type="button" class="mail-snooze-opt" data-snooze="tonight"><span>🌙 今晚 19:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
+<button type="button" class="mail-snooze-opt" data-snooze="tomorrow"><span>🌅 明天 09:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
+<button type="button" class="mail-snooze-opt" data-snooze="nextMonday"><span>📅 下週一 09:00</span><span class="mail-snooze-sub">日曆提醒</span></button>
+<button type="button" class="mail-snooze-opt" data-snooze="tomorrowTask"><span>✅ 明天待辦</span><span class="mail-snooze-sub">Tasks</span></button>
+</div>
+</div>
+<span class="mail-toolbar-sep" aria-hidden="true"></span>
+<button type="button" id="mailActReplyBtn" class="mail-mini-btn accent" title="回覆／全部回覆 (R)">
+<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M7 5 3 9l4 4"/>
+<path d="M3.5 9h7.3a4.2 4.2 0 0 1 4.2 4.2V14"/>
+</svg>
+<span>回覆</span>
+</button>
+<div class="mail-more-wrap">
+<button type="button" id="mailActMoreBtn" class="mail-icon-act-btn" title="更多動作（轉寄、轉行程、標籤、垃圾郵件）" aria-label="更多動作" aria-haspopup="menu" aria-expanded="false">
+<svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+<circle cx="4.5" cy="10" r="1.5"/>
+<circle cx="10" cy="10" r="1.5"/>
+<circle cx="15.5" cy="10" r="1.5"/>
+</svg>
+</button>
+<div id="mailReaderMoreMenu" class="mail-reader-more-menu hidden" role="menu">
+<button type="button" id="mailActForwardBtn" class="mail-more-opt" role="menuitem">
+<span>↪ 轉寄這封信</span>
+</button>
+<button type="button" id="mailActToEventBtn" class="mail-more-opt" role="menuitem">
+<span>📅 自動擷取轉日曆行程</span>
+</button>
+<button type="button" id="mailActToTaskBtn" class="mail-more-opt" role="menuitem">
+<span>✅ 轉成 Google Tasks 待辦</span>
+</button>
+<div id="mailLabelMenuWrap" class="mail-more-label-wrap hidden">
+<select id="mailLabelSelect" class="mail-label-select" aria-label="套用 Gmail 標籤" title="套用 Gmail 原生標籤">
+<option value="">🏷️ 套用／移除 Gmail 標籤…</option>
+</select>
+</div>
+<div class="mail-more-divider"></div>
+<button type="button" id="mailActSpamBtn" class="mail-more-opt danger" role="menuitem">
+<span>🚫 回報為垃圾郵件</span>
+</button>
+<a id="mailActOpenWebBtn" class="mail-more-opt" href="#" target="_blank" rel="noopener noreferrer" role="menuitem">
+<span>↗ 在 Gmail 網頁版開啟</span>
+</a>
+</div>
+</div>
+</div>
+</div>
+<div class="mail-reader-scroll">
+<div class="mail-reader-card">
+<div class="mail-reader-header">
+<div class="mail-reader-subject-row">
+<h2 id="mailDetailSubject" class="mail-detail-subject">主旨</h2>
+<div id="mailDetailBadges" class="mail-reader-badges"></div>
+</div>
+<div class="mail-detail-sender-row">
+<div id="mailDetailAvatar" class="mail-avatar mail-avatar-lg" aria-hidden="true">M</div>
+<div class="mail-detail-meta-col">
+<div class="mail-detail-from-line">
+<strong id="mailDetailFromName">寄件者</strong>
+<span id="mailDetailFromEmail" class="mail-detail-email"></span>
+<a id="mailUnsubscribeBtn" class="mail-unsub-btn hidden" href="#" target="_blank" rel="noopener noreferrer" title="開啟官方取消訂閱頁面">🔕 退訂電子報</a>
+</div>
+<div class="mail-detail-sub-line">
+<span id="mailDetailTo" class="mail-detail-to"></span>
+<span id="mailDetailDate" class="mail-detail-date"></span>
+</div>
+</div>
+</div>
+<div id="mailDetailAttachments" class="mail-attachments hidden"></div>
+</div>
+<div id="mailThreadHistory" class="mail-thread-history hidden"></div>
+<div class="mail-body-mode-bar">
+<span id="mailBodyLoadingHint" class="mail-body-hint"></span>
+<div class="mail-body-mode-toggle">
+<button type="button" id="mailModeHtmlBtn" class="mail-mode-btn active">完整 HTML</button>
+<button type="button" id="mailModeTextBtn" class="mail-mode-btn">純文字</button>
+<button type="button" id="mailModeDarkBtn" class="mail-mode-btn" title="切換 HTML 信件深色護眼模式">🌙 深色</button>
+</div>
+</div>
+<div class="mail-body-wrap">
+<div id="mailBodySkeleton" class="mail-body-skeleton hidden" aria-hidden="true">
+<div class="skel-line w-65"></div>
+<div class="skel-line w-95"></div>
+<div class="skel-line w-85"></div>
+<div class="skel-line w-75"></div>
+<div class="skel-spacer"></div>
+<div class="skel-line w-90"></div>
+<div class="skel-line w-60"></div>
+</div>
+<iframe id="mailHtmlFrame" class="mail-html-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="郵件完整 HTML 內容"></iframe>
+<pre id="mailPlainBody" class="mail-plain-body hidden"></pre>
+</div>
+<div id="mailReplyBox" class="mail-reply-box hidden">
+<div class="mail-reply-head">
+<span id="mailReplyTargetLabel">回覆給：</span>
+<div class="mail-reply-mode-tabs" role="tablist" aria-label="回覆模式">
+<button type="button" id="mailReplyModeReplyBtn" class="mail-reply-mode-btn active" data-reply-mode="reply">回覆</button>
+<button type="button" id="mailReplyModeAllBtn" class="mail-reply-mode-btn" data-reply-mode="replyAll">全部回覆</button>
+<button type="button" id="mailReplyModeFwdBtn" class="mail-reply-mode-btn" data-reply-mode="forward">轉寄</button>
+</div>
+</div>
+<div class="mail-reply-fields">
+<input id="mailReplyToInput" type="email" class="mail-reply-input hidden" placeholder="轉寄收件人 Email（必填，例如 friend@example.com）" />
+<input id="mailReplyCcInput" type="text" class="mail-reply-input" placeholder="副本 Cc（選填，多筆可用逗號隔開）" />
+</div>
+<textarea id="mailReplyTextarea" rows="4" placeholder="輸入回覆內容（轉寄時可留空直接轉寄原信）…"></textarea>
+<div class="mail-attach-picker-row">
+<label class="mail-attach-pick-btn">
+<input id="mailReplyAttachInput" type="file" multiple class="hidden" />
+<span>📎 夾帶附件（最多 3 個 / 6MB）</span>
+</label>
+<div id="mailReplyAttachList" class="mail-attach-pending-list"></div>
+</div>
+<div class="mail-reply-footer">
+<button type="button" id="mailReplyCancelBtn" class="secondary-btn">取消</button>
+<button type="button" id="mailReplySendBtn" class="primary-btn">傳送回覆</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<div id="mailCleanModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailCleanTitle">
+<div class="modal-card">
+<div class="modal-header">
+<h3 id="mailCleanTitle" class="modal-title">🧹 智慧整理 Gmail 收件匣</h3>
+<button id="closeCleanModalBtn" class="icon-btn" type="button" aria-label="關閉">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+</button>
+</div>
+<div class="modal-form">
+<p id="mailCleanScanHint" class="helper-text">正在依 Gmail 原生條件掃描收件匣…</p>
+<div class="mail-clean-checklist">
+<label class="mail-clean-row accent-row">
+<input id="cleanOptPolicies" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>🛡️ 電子保單／投保通知（自動標記並永久存入「保單資訊」，絕不刪除）</span>
+<span id="cleanCountPolicies" class="mail-clean-badge">--</span>
+</div>
+<div id="cleanSamplesPolicies" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row danger-row">
+<input id="cleanOptCcOld" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>💳 超過 1 個月的信用卡對帳單（未加星號 → 自動刪除／移至垃圾桶）</span>
+<span id="cleanCountCcOld" class="mail-clean-badge danger">--</span>
+</div>
+<div id="cleanSamplesCcOld" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row accent-row">
+<input id="cleanOptCcRecent" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>🗂️ 1 個月內的信用卡對帳單（標記並存入「信用卡資訊」分類）</span>
+<span id="cleanCountCcRecent" class="mail-clean-badge">--</span>
+</div>
+<div id="cleanSamplesCcRecent" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row danger-row">
+<input id="cleanOptTrash14d" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span class="mail-clean-inline-title">
+<span>🗑️ 超過</span>
+<select id="cleanTrashDaysSelect" class="mail-clean-days-select" aria-label="選擇超過幾天直接刪除">
+<option value="3">3 天</option>
+<option value="7">7 天</option>
+<option value="14" selected>14 天</option>
+<option value="30">30 天</option>
+</select>
+<span>的其他收件匣信件（未加星號 → 直接刪除）</span>
+</span>
+<span id="cleanCountTrash14d" class="mail-clean-badge danger">--</span>
+</div>
+<div id="cleanSamplesTrash14d" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row">
+<input id="cleanOptPromotions" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>📢 過期促銷信件（Gmail 原生促銷，超過 7 天且未加星號）</span>
+<span id="cleanCountPromotions" class="mail-clean-badge">--</span>
+</div>
+<div id="cleanSamplesPromotions" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row">
+<input id="cleanOptSocial" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>🔔 過期社交通知（Gmail 原生社交，超過 7 天且未加星號）</span>
+<span id="cleanCountSocial" class="mail-clean-badge">--</span>
+</div>
+<div id="cleanSamplesSocial" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row">
+<input id="cleanOptOtp" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>🔐 過期驗證碼／安全登入通知（超過 3 天且未加星號）</span>
+<span id="cleanCountOtp" class="mail-clean-badge">--</span>
+</div>
+<div id="cleanSamplesOtp" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row">
+<input id="cleanOptReadUpdates" type="checkbox" />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>📰 舊已讀通知信（Gmail 最新資訊，超過 14 天且已讀未加星號）</span>
+<span id="cleanCountReadUpdates" class="mail-clean-badge">--</span>
+</div>
+<div id="cleanSamplesReadUpdates" class="mail-clean-samples"></div>
+</div>
+</label>
+<label class="mail-clean-row">
+<input id="cleanOptBills" type="checkbox" checked />
+<div class="mail-clean-info">
+<div class="mail-clean-head">
+<span>📅 順便掃描新帳單並寫入 Google 日曆</span>
+<span class="mail-clean-badge">自動防重複</span>
+</div>
+</div>
+</label>
+</div>
+<p id="mailCleanFooterHint" class="helper-text">🛡️ <strong>已加星號（★）</strong>與<strong>「保單資訊」</strong>一律永久保留。1 個月內信用卡對帳單會先安全歸檔至「信用卡資訊」，不受舊信刪除影響；移至垃圾桶的信件在 30 天內皆可於 Gmail 垃圾桶復原。</p>
+<div class="modal-footer">
+<button type="button" id="cancelCleanBtn" class="secondary-btn">取消</button>
+<button type="button" id="runCleanConfirmBtn" class="primary-btn">🧹 立即執行已勾選項目</button>
+</div>
+</div>
+</div>
+</div>
+<div id="mailComposeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mailComposeTitle">
+<div class="modal-card">
+<div class="modal-header">
+<h3 id="mailComposeTitle" class="modal-title">✉️ 撰寫 Gmail 新信</h3>
+<button id="closeComposeModalBtn" class="icon-btn" type="button" aria-label="關閉">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+</button>
+</div>
+<form id="mailComposeForm" class="modal-form">
+<div class="field-row">
+<div class="field">
+<label for="composeToInput">收件人 (To)</label>
+<input id="composeToInput" type="email" required placeholder="recipient@example.com" />
+</div>
+<div class="field">
+<label for="composeCcInput">副本 (Cc，選填)</label>
+<input id="composeCcInput" type="text" placeholder="cc@example.com" />
+</div>
+</div>
+<div class="field">
+<label for="composeSubjectInput">主旨</label>
+<input id="composeSubjectInput" type="text" required placeholder="輸入信件主旨…" />
+</div>
+<div class="field">
+<label for="composeBodyInput">內容</label>
+<textarea id="composeBodyInput" rows="6" required placeholder="輸入信件內容…"></textarea>
+</div>
+<div class="mail-attach-picker-row">
+<label class="mail-attach-pick-btn">
+<input id="composeAttachInput" type="file" multiple class="hidden" />
+<span>📎 夾帶附件（最多 3 個 / 6MB）</span>
+</label>
+<div id="composeAttachList" class="mail-attach-pending-list"></div>
+</div>
+<div class="modal-footer">
+<button type="button" id="cancelComposeBtn" class="secondary-btn">取消</button>
+<button type="submit" id="sendComposeBtn" class="primary-btn">寄出信件</button>
+</div>
+</form>
+</div>
+</div>
+<div id="dayHoverPopover" class="day-hover-popover hidden" role="tooltip"></div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<div id="searchModal" class="modal-backdrop search-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="全域搜尋">
+<div class="modal-card search-modal-card">
+<div class="search-modal-bar">
+<svg class="search-bar-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="9" cy="9" r="5.5"/>
+<path d="M13.2 13.2 17 17"/>
+</svg>
+<input id="globalSearchInput" type="text" placeholder="搜尋行程、帳單、地點、備註或 Tasks…" autocomplete="off" />
+<button id="remoteSearchBtn" type="button" class="secondary-btn search-remote-btn" title="連線 Google 日曆搜尋前後一年半">搜整年</button>
+<button id="closeSearchBtn" class="icon-btn" type="button" aria-label="關閉搜尋">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+</button>
+</div>
+<div id="searchMetaText" class="search-meta-text">輸入關鍵字即時搜尋已快取月份的行程、帳單與待辦</div>
+<div id="searchResultsList" class="search-results-list"></div>
+</div>
+</div>
+<div id="addModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+<div class="modal-card">
+<div class="modal-header">
+<h3 id="addModalTitle" class="modal-title">新增項目</h3>
+<button id="closeAddModalBtn" class="icon-btn" type="button" aria-label="關閉">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+</button>
+</div>
+<div id="addTypeSwitcher" class="type-switcher type-switcher-4" role="tablist">
+<button type="button" class="type-btn active" data-type="event">行程</button>
+<button type="button" class="type-btn" data-type="bill">繳費</button>
+<button type="button" class="type-btn" data-type="task">Task</button>
+<button type="button" class="type-btn" data-type="holiday">專屬假日</button>
+</div>
+<form id="addItemForm" class="modal-form">
+<div class="field">
+<label for="itemTitleInput">標題</label>
+<input id="itemTitleInput" type="text" required placeholder="例如：專案會議、國泰信用卡繳費…" />
+</div>
+<div class="field-row">
+<div class="field">
+<label id="itemDateLabel" for="itemDateInput">開始日期</label>
+<input id="itemDateInput" type="date" required />
+</div>
+<div id="endDateField" class="field">
+<label for="itemEndDateInput">結束日期</label>
+<input id="itemEndDateInput" type="date" />
+</div>
+</div>
+<div id="allDayField" class="field checkbox-inline-row">
+<label class="inline-check">
+<input id="itemAllDayInput" type="checkbox" />
+<span>全天事件</span>
+</label>
+</div>
+<div id="timeFields" class="field-row">
+<div class="field">
+<label for="startTimeBtn">開始時間（24時制）</label>
+<input id="itemStartTimeInput" type="hidden" value="09:00" />
+<button id="startTimeBtn" type="button" class="time-trigger-btn" aria-label="選擇開始時間">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="10" cy="10" r="7.5"/>
+<path d="M10 6v4.2l2.8 1.7"/>
+</svg>
+<span id="startTimeDisplay" class="time-trigger-val">09:00</span>
+</button>
+</div>
+<div class="field">
+<label for="endTimeBtn">結束時間（24時制）</label>
+<input id="itemEndTimeInput" type="hidden" value="10:00" />
+<button id="endTimeBtn" type="button" class="time-trigger-btn" aria-label="選擇結束時間">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="10" cy="10" r="7.5"/>
+<path d="M10 6v4.2l2.8 1.7"/>
+</svg>
+<span id="endTimeDisplay" class="time-trigger-val">10:00</span>
+</button>
+</div>
+</div>
+<div id="recurrenceReminderRow" class="field-row">
+<div id="recurrenceField" class="field">
+<label for="itemRecurrenceSelect">重複</label>
+<select id="itemRecurrenceSelect">
+<option value="none">不重複</option>
+<option value="daily">每天</option>
+<option value="weekly">每週</option>
+<option value="monthly">每月</option>
+<option value="yearly">每年</option>
+</select>
+</div>
+<div id="reminderField" class="field">
+<label for="itemReminderSelect">提醒</label>
+<select id="itemReminderSelect">
+<option value="default">日曆預設</option>
+<option value="none">不提醒</option>
+<option value="0">準時提醒</option>
+<option value="10">10 分鐘前</option>
+<option value="30">30 分鐘前</option>
+<option value="60">1 小時前</option>
+<option value="1440">1 天前</option>
+</select>
+</div>
+</div>
+<div id="recurrenceUntilField" class="field hidden">
+<label for="itemRecurrenceUntilInput">重複截止日（留空表示持續重複）</label>
+<input id="itemRecurrenceUntilInput" type="date" />
+</div>
+<p id="recurringEditHint" class="helper-text hidden">🔁 此為重複行程的單筆實例，更新將套用至此日期。</p>
+<div id="locationField" class="field">
+<label for="itemLocationInput">地點或會議連結（選填）</label>
+<input id="itemLocationInput" type="text" placeholder="會議室、地址或 Meet / Zoom 連結" />
+</div>
+<div id="calendarPickerField" class="field">
+<label>寫入日曆與顏色</label>
+<div class="cal-picker-row">
+<div class="cal-dropdown">
+<button id="calSelectBtn" type="button" class="cal-select-btn" aria-haspopup="listbox" aria-expanded="false">
+<span id="calSelectDot" class="cal-select-dot"></span>
+<span id="calSelectLabel" class="cal-select-label">主要日曆</span>
+<span class="cal-select-caret" aria-hidden="true">▾</span>
+</button>
+<div id="calSelectMenu" class="cal-select-menu hidden" role="listbox"></div>
+</div>
+<div class="color-dropdown">
+<button id="eventColorBtn" type="button" class="color-dot-btn" title="行程顏色（預設跟隨日曆）" aria-label="選擇行程顏色">
+<span id="eventColorDot" class="color-dot-circle"></span>
+</button>
+<div id="eventColorMenu" class="color-palette-menu hidden" role="listbox"></div>
+</div>
+</div>
+</div>
+<div id="taskListField" class="field hidden">
+<label for="itemTaskListSelect">清單</label>
+<select id="itemTaskListSelect"></select>
+</div>
+<div class="field">
+<label for="itemNotesInput">備註（選填）</label>
+<textarea id="itemNotesInput" rows="2" placeholder="金額、帳單說明或待辦細節…"></textarea>
+</div>
+<div class="modal-footer">
+<button id="deleteEventBtn" type="button" class="text-btn danger-text hidden">刪除行程</button>
+<div class="modal-footer-right">
+<button id="cancelAddBtn" type="button" class="secondary-btn">取消</button>
+<button id="submitAddBtn" type="submit" class="primary-btn">儲存</button>
+</div>
+</div>
+</form>
+</div>
+</div>
+<div id="clockPickerModal" class="modal-backdrop clock-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clockPickerTitle">
+<div class="modal-card clock-picker-card">
+<div class="clock-picker-top">
+<div class="clock-picker-heading">
+<h3 id="clockPickerTitle" class="clock-picker-title">選擇開始時間</h3>
+<span id="clockPickerHint" class="clock-picker-subtitle">24 小時制 · 外圈 1–12 / 內圈 13–00</span>
+</div>
+<button id="closeClockPickerBtn" class="icon-btn" type="button" aria-label="關閉時鐘">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+</button>
+</div>
+<div class="clock-digital-row" role="tablist" aria-label="切換小時與分鐘">
+<button id="clockHourChip" type="button" class="clock-digital-chip active" role="tab" aria-selected="true">09</button>
+<span class="clock-digital-colon" aria-hidden="true">:</span>
+<button id="clockMinChip" type="button" class="clock-digital-chip" role="tab" aria-selected="false">00</button>
+</div>
+<div class="clock-dial-wrap">
+<div id="clockDial" class="clock-dial" aria-label="24小時制時鐘錶盤">
+<div class="clock-center-dot"></div>
+<div id="clockHand" class="clock-hand">
+<div id="clockHandTip" class="clock-hand-tip"></div>
+</div>
+<div id="clockNumbersLayer" class="clock-numbers-layer"></div>
+</div>
+</div>
+<div id="clockQuickMins" class="clock-quick-mins hidden" aria-label="常用分鐘快選">
+<button type="button" class="clock-quick-btn" data-min="0">:00</button>
+<button type="button" class="clock-quick-btn" data-min="15">:15</button>
+<button type="button" class="clock-quick-btn" data-min="30">:30</button>
+<button type="button" class="clock-quick-btn" data-min="45">:45</button>
+</div>
+<div class="modal-footer clock-picker-footer">
+<button id="clockCancelBtn" type="button" class="secondary-btn">取消</button>
+<button id="clockConfirmBtn" type="button" class="primary-btn">確定</button>
+</div>
+</div>
+</div>
+<div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+<div class="modal-card modal-tall settings-modal-card">
+<div class="modal-header">
+<h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v4.0.0</span></h3>
+<button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+</button>
+</div>
+<div class="settings-tab-bar" role="tablist" aria-label="設定分類">
+<button type="button" class="settings-tab-btn active" data-settings-tab="appearance" role="tab" aria-selected="true">🎨 外觀</button>
+<button type="button" class="settings-tab-btn" data-settings-tab="account" role="tab" aria-selected="false">🔗 日曆</button>
+<button type="button" class="settings-tab-btn" data-settings-tab="mail" role="tab" aria-selected="false">📬 郵件</button>
+<button type="button" class="settings-tab-btn" data-settings-tab="weather" role="tab" aria-selected="false">🌤️ 天氣</button>
+<button type="button" class="settings-tab-btn" data-settings-tab="holidays" role="tab" aria-selected="false">🏮 假期</button>
+</div>
+<form id="settingsForm" class="modal-form settings-tab-form">
+<div class="settings-tab-panel" data-settings-panel="appearance">
+<div id="appearanceSectionTitle" class="settings-section-title">外觀與顯示設定（點選即時套用）</div>
+<div class="field">
+<label>配色主題</label>
+<div class="theme-picker-grid" role="group" aria-label="配色主題">
+<button type="button" class="theme-chip-btn theme-opt-btn" data-theme="light">
+<span class="theme-dot theme-dot-light" aria-hidden="true"></span>暖紙淺色
+</button>
+<button type="button" class="theme-chip-btn theme-opt-btn" data-theme="dark">
+<span class="theme-dot theme-dot-dark" aria-hidden="true"></span>炭黑深色
+</button>
+<button type="button" class="theme-chip-btn theme-opt-btn" data-theme="midnight">
+<span class="theme-dot theme-dot-midnight" aria-hidden="true"></span>深夜靛藍
+</button>
+<button type="button" class="theme-chip-btn theme-opt-btn" data-theme="sage">
+<span class="theme-dot theme-dot-sage" aria-hidden="true"></span>鼠尾草綠
+</button>
+<button type="button" class="theme-chip-btn theme-opt-btn" data-theme="oled">
+<span class="theme-dot theme-dot-oled" aria-hidden="true"></span>純黑 OLED
+</button>
+</div>
+</div>
+<div class="field-row">
+<div class="field">
+<label>強調色（Accent）</label>
+<div class="accent-swatch-row" role="group" aria-label="強調色">
+<button type="button" class="accent-swatch-btn" data-accent="coral" title="珊瑚紅" style="--sw:#d94f3d"></button>
+<button type="button" class="accent-swatch-btn" data-accent="blue" title="鈷藍" style="--sw:#2563eb"></button>
+<button type="button" class="accent-swatch-btn" data-accent="emerald" title="翠綠" style="--sw:#059669"></button>
+<button type="button" class="accent-swatch-btn" data-accent="violet" title="紫羅蘭" style="--sw:#7c3aed"></button>
+<button type="button" class="accent-swatch-btn" data-accent="amber" title="琥珀橘" style="--sw:#d97706"></button>
+<button type="button" class="accent-swatch-btn" data-accent="rose" title="玫瑰粉" style="--sw:#e11d48"></button>
+</div>
+</div>
+<div class="field">
+<label>整體介面大小</label>
+<div class="appearance-segmented" role="group" aria-label="整體介面大小">
+<button type="button" class="seg-opt-btn scale-opt-btn" data-scale="normal">標準</button>
+<button type="button" class="seg-opt-btn scale-opt-btn" data-scale="large">放大</button>
+</div>
+</div>
+</div>
+<div id="androidWidgetSettingsField" class="field hidden">
+<label>Android 桌面小工具外觀</label>
+<div class="widget-style-grid" role="group" aria-label="Android 桌面小工具外觀">
+<button type="button" class="widget-style-card" data-widget-style="glass-dark">
+<span class="wstyle-swatch wstyle-glass-dark" aria-hidden="true"></span>
+<span class="wstyle-label">暗色毛玻璃</span>
+</button>
+<button type="button" class="widget-style-card" data-widget-style="glass-light">
+<span class="wstyle-swatch wstyle-glass-light" aria-hidden="true"></span>
+<span class="wstyle-label">亮色毛玻璃</span>
+</button>
+<button type="button" class="widget-style-card" data-widget-style="solid-dark">
+<span class="wstyle-swatch wstyle-solid-dark" aria-hidden="true"></span>
+<span class="wstyle-label">實色深色</span>
+</button>
+<button type="button" class="widget-style-card" data-widget-style="solid-light">
+<span class="wstyle-swatch wstyle-solid-light" aria-hidden="true"></span>
+<span class="wstyle-label">實色淺色</span>
+</button>
+</div>
+</div>
+<div class="settings-divider"></div>
+<div class="settings-section-title">月曆與桌面提醒偏好</div>
+<div class="field">
+<label for="weekStartSelect">每週起始日</label>
+<select id="weekStartSelect">
+<option value="0">星期日（日 一 二 三 四 五 六）</option>
+<option value="1">星期一（一 二 三 四 五 六 日）</option>
+</select>
+</div>
+<div class="settings-toggle-stack">
+<label class="inline-check">
+<input id="showLunarToggle" type="checkbox" checked />
+<span>月曆顯示農曆日期與 24 節氣（立春、冬至、初一十五）</span>
+</label>
+<label class="inline-check">
+<input id="showBadgeToggle" type="checkbox" checked />
+<span>Chrome 圖示雙色徽章（右上紅＝未讀郵件、下方藍＝下場行程時間）</span>
+</label>
+<label class="inline-check">
+<input id="desktopNotifToggle" type="checkbox" checked />
+<span>會議前 10 分鐘跳出桌面通知（附「直接加入會議」按鈕）</span>
+</label>
+</div>
+<div class="settings-btn-row" style="margin-top:8px;">
+<button id="popoutWinBtn" type="button" class="secondary-btn hidden">🪟 彈出獨立視窗</button>
+<button id="mailOpenSidePanelBtn" type="button" class="secondary-btn hidden">📐 改在側邊欄開啟</button>
+</div>
+</div>
+<div class="settings-tab-panel hidden" data-settings-panel="account">
+<div class="settings-section-title">Google Apps Script 後端連線</div>
+<div class="field">
+<label for="gasUrlInput">Web App 網址</label>
+<input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+</div>
+<div class="field">
+<label for="gasTokenInput">API Token（與 Code.gs 設定一致）</label>
+<div class="password-wrap">
+<input id="gasTokenInput" type="password" placeholder="你自訂的專屬密鑰" />
+<button id="toggleTokenVisBtn" type="button" class="text-btn">顯示</button>
+</div>
+</div>
+<div class="settings-btn-row">
+<button id="testConnBtn" type="button" class="secondary-btn">測試連線</button>
+<button id="scanBillsBtn" type="button" class="secondary-btn">💳 立即掃描 Gmail 帳單</button>
+<button id="manualScanBillsBtn" type="button" class="secondary-btn hidden">立即掃描 Gmail 帳單</button>
+</div>
+<p id="connFeedback" class="helper-text"></p>
+<div class="settings-divider"></div>
+<div class="settings-section-title">顯示的 Google 日曆（自由勾選與改色）</div>
+<div id="settingsCalendarList" class="cal-settings-list"></div>
+<div class="settings-divider"></div>
+<div class="settings-section-title">設定備份與跨機還原（JSON）</div>
+<div class="settings-btn-row">
+<button id="exportSettingsBtn" type="button" class="secondary-btn">📋 複製設定備份碼</button>
+<button id="toggleImportBoxBtn" type="button" class="secondary-btn">📥 貼上匯入還原</button>
+</div>
+<div id="importBackupBox" class="import-backup-box hidden">
+<textarea id="importBackupInput" rows="3" placeholder="貼上先前匯出的 Smart Calendar 設定備份碼…"></textarea>
+<div class="settings-btn-row">
+<button id="applyImportBackupBtn" type="button" class="primary-btn">套用並還原設定</button>
+</div>
+</div>
+<p id="backupFeedback" class="helper-text"></p>
+</div>
+<div class="settings-tab-panel hidden" data-settings-panel="weather">
+<div class="settings-section-title">天氣資料來源與地點</div>
+<div class="field">
+<label>天氣來源</label>
+<div class="appearance-segmented" role="group" aria-label="天氣資料來源">
+<button type="button" class="seg-opt-btn weather-provider-btn" data-provider="cwa">🇹🇼 台灣氣象署 (CWA)</button>
+<button type="button" class="seg-opt-btn weather-provider-btn" data-provider="open-meteo">🌐 Open-Meteo（免金鑰）</button>
+</div>
+</div>
+<div id="cwaSettingsBlock" class="cwa-settings-block hidden">
+<div class="field">
+<label for="cwaCitySelect">台灣縣市</label>
+<select id="cwaCitySelect">
+<option value="臺北市">臺北市</option>
+<option value="新北市">新北市</option>
+<option value="基隆市">基隆市</option>
+<option value="桃園市">桃園市</option>
+<option value="新竹市">新竹市</option>
+<option value="新竹縣">新竹縣</option>
+<option value="苗栗縣">苗栗縣</option>
+<option value="臺中市">臺中市</option>
+<option value="彰化縣">彰化縣</option>
+<option value="南投縣">南投縣</option>
+<option value="雲林縣">雲林縣</option>
+<option value="嘉義市">嘉義市</option>
+<option value="嘉義縣">嘉義縣</option>
+<option value="臺南市">臺南市</option>
+<option value="高雄市">高雄市</option>
+<option value="屏東縣">屏東縣</option>
+<option value="宜蘭縣">宜蘭縣</option>
+<option value="花蓮縣">花蓮縣</option>
+<option value="臺東縣">臺東縣</option>
+<option value="澎湖縣">澎湖縣</option>
+<option value="金門縣">金門縣</option>
+<option value="連江縣">連江縣</option>
+</select>
+</div>
+<div class="field">
+<label for="cwaApiKeyInput">中央氣象署 API 授權碼（免費申請）</label>
+<div class="password-wrap">
+<input id="cwaApiKeyInput" type="password" placeholder="CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" />
+<button id="toggleCwaKeyVisBtn" type="button" class="text-btn">顯示</button>
+</div>
+</div>
+<div class="settings-btn-row">
+<button id="testCwaBtn" type="button" class="secondary-btn">測試氣象署連線</button>
+<a class="text-btn" href="https://opendata.cwa.gov.tw/userLogin" target="_blank" rel="noopener noreferrer">免費申請授權碼 ↗</a>
+</div>
+<p id="cwaFeedback" class="helper-text"></p>
+</div>
+<div id="openMeteoSettingsBlock" class="open-meteo-settings-block">
+<div class="field">
+<label for="citySearchInput">搜尋城市（中文或英文，例如：台北、台中、Tokyo）</label>
+<div class="search-row">
+<input id="citySearchInput" type="text" placeholder="輸入城市名稱…" />
+<button id="searchCityBtn" type="button" class="secondary-btn">搜尋</button>
+</div>
+<div id="cityResults" class="city-results hidden"></div>
+</div>
+<div class="settings-btn-row">
+<button id="useGpsBtn" type="button" class="secondary-btn">使用目前位置 (GPS)</button>
+<span id="currentWeatherLocLabel" class="helper-inline">目前：台北 (25.03, 121.57)</span>
+</div>
+</div>
+</div>
+<div class="settings-tab-panel hidden" data-settings-panel="holidays">
+<div class="settings-section-title">我的專屬假期（預設 2026–2027 台灣國定假日）</div>
+<div class="holiday-mgr-bar">
+<label class="inline-check">
+<input id="showHolidaysToggle" type="checkbox" checked />
+<span>黃色圓圈標示專屬假期</span>
+</label>
+<button id="restoreHolidaysBtn" type="button" class="text-btn">還原全部預設</button>
+</div>
+<div class="holiday-inline-add">
+<input id="inlineHolidayDate" type="date" aria-label="專屬假日日期" />
+<input id="inlineHolidayName" type="text" placeholder="新增專屬假日名稱（如特休、生日）" />
+<button id="inlineHolidayAddBtn" type="button" class="secondary-btn">新增</button>
+</div>
+<div id="holidayManagerList" class="holiday-manager-list"></div>
+<details id="deletedHolidaysDetails" class="deleted-holidays-details hidden">
+<summary class="deleted-holidays-summary">
+<span>已取消的國定假日（點此還原）</span>
+<span id="deletedHolidaysCount" class="pill-count">0</span>
+</summary>
+<div id="deletedHolidaysList" class="holiday-manager-list deleted-list"></div>
+</details>
+<div class="shortcut-cheatsheet" aria-label="鍵盤快捷鍵說明">
+<span class="shortcut-title">日曆模式快捷鍵</span>
+<div class="shortcut-chips">
+<span><kbd>/</kbd> 搜尋</span>
+<span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 選日</span>
+<span><kbd>T</kbd> 今天</span>
+<span><kbd>N</kbd> 新增</span>
+<span><kbd>[</kbd><kbd>]</kbd> 換月</span>
+<span><kbd>R</kbd> 同步</span>
+<span><kbd>Alt+1/2</kbd> 切日曆/郵件</span>
+<span><kbd>Esc</kbd> 關閉</span>
+</div>
+<span class="shortcut-title" style="margin-top:6px;">郵件模式快捷鍵</span>
+<div class="shortcut-chips">
+<span><kbd>J</kbd><kbd>K</kbd> 上下封信</span>
+<span><kbd>Enter</kbd> 開信</span>
+<span><kbd>E</kbd> 封存</span>
+<span><kbd>R</kbd> 回覆</span>
+<span><kbd>S</kbd> 星號</span>
+<span><kbd>U</kbd> 未讀</span>
+<span><kbd>#</kbd> 刪除</span>
+<span><kbd>C</kbd> 寫新信</span>
+<span><kbd>/</kbd> 搜信</span>
+</div>
+</div>
+</div>
+<div class="settings-tab-panel hidden" data-settings-panel="mail">
+<div class="settings-section-title">Gmail 收件匣（完全走 Gmail 原生分類與篩選規則）</div>
+<label class="inline-check">
+<input id="mailGmailEnabledToggle" type="checkbox" checked />
+<span>啟用 Gmail 原生收發信（沿用「🔗 日曆」分頁的 GAS 連線，免額外登入）</span>
+</label>
+<div class="settings-btn-row">
+<button id="testGmailMailBtn" type="button" class="secondary-btn">🧪 測試 Gmail 收信</button>
+<a class="text-btn" href="https://mail.google.com/mail/u/0/#settings/filters" target="_blank" rel="noopener noreferrer">管理 Gmail 篩選規則 ↗</a>
+</div>
+<p id="mailGmailStatusText" class="helper-text"></p>
+<details class="mail-setup-tip">
+<summary>如何升級 Google Apps Script 至 v2.5.0（與 v3.0 介面相容，1 分鐘）</summary>
+<ol>
+<li>打開你的 <strong>Google Apps Script</strong> 專案，將專案內最新版 <code>gas/Code.gs</code> 完整貼上覆蓋（保留原本的 <code>API_TOKEN</code>）並按 Ctrl+S。</li>
+<li>點右上角「部署」→「管理部署作業」→ 鉛筆圖示編輯 → 版本選「<strong>建立新版本</strong>」→ 按「部署」（網址不會變）。</li>
+<li>若想每天早上自動執行「電子保單永久歸檔＋信用卡對帳單 1 個月歸檔／逾期刪除＋自訂天數舊信刪除＋帳單入曆」，在編輯器上方選 <code>setupMailAutoOrganizeTrigger</code> 按「執行」一次即可！</li>
+</ol>
+</details>
+<div class="settings-divider"></div>
+<div class="settings-section-title">智慧整理與桌面通知</div>
+<div class="settings-toggle-stack">
+<label class="inline-check">
+<input id="mailNotifToggle" type="checkbox" checked />
+<span>收到 Gmail 新重要未讀信件時跳出桌面通知（背景每 3 分鐘自動偵測，點擊直接開啟原信）</span>
+</label>
+</div>
+<p class="helper-text">💡 在「📬 郵件」右上角點 <strong>「✨ 整理」</strong> 可先掃描預覽「保單資訊（永久保護）」、「信用卡對帳單（1 個月內歸檔／逾期刪除）」與「可自訂 3／7／14／30 天舊信刪除」，確認後再執行。</p>
+</div>
+<div class="modal-footer">
+<button id="resetDemoBtn" type="button" class="text-btn danger-text">清除連線改用示範</button>
+<button type="submit" class="primary-btn">儲存設定</button>
+</div>
+</form>
+</div>
+</div>
+</div>
+<script src="sidepanel.js?v=4.0.0"></script>
 </body>
 </html>

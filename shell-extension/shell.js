@@ -23,10 +23,9 @@
       return;
     }
     offlineState.classList.remove('visible');
-    // 使用 1 分鐘級快取分桶：同分鐘重複開啟直接命中快取秒開，發佈新版後最慢 1 分鐘內保證更新（不卡 GitHub Pages 10 分鐘 max-age）
-    const bucket = Math.floor(Date.now() / 60000);
-    const modeParam = IS_POPUP ? '&shellMode=popup' : '';
-    frame.src = `${APP_BASE_URL}?b=${bucket}${modeParam}`;
+    // 搭配 Service Worker (Stale-While-Revalidate)：開啟時 0ms 命中本機快取秒開，背景自動靜默更新新版
+    const modeParam = IS_POPUP ? '?shellMode=popup' : '';
+    frame.src = `${APP_BASE_URL}${modeParam}`;
   }
 
   // 啟動時立即讀取使用者的縮放設定，讓浮動視窗尺寸同步放大/還原

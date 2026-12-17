@@ -1,15 +1,15 @@
 # Smart Calendar 智慧月曆 & Gmail 收件匣（Chrome Popup + Android App & 桌面小工具 + GAS）
 
-跨桌機與手機的個人智慧月曆與 Gmail 收件匣（目前版本 **`v3.1.0`** · Liquid Glass 液態毛玻璃浮島介面）：
+跨桌機與手機的個人智慧月曆與 Gmail 收件匣（目前版本 **`v4.0.0`** · 秒開極速版 × Refined Liquid Glass 浮島介面）：
 
-- **✨ v3.1 Liquid Glass 液態毛玻璃浮島 UI**：頂部導覽、月曆與行程／郵件拆分為獨立圓角毛玻璃浮島（搭配高光邊、圓形圖示鈕、膠囊切換器與單排閱讀器工具列），完整保留 **5 套深淺配色與 6 種強調色**
+- **⚡ v4.0 0ms 秒開＋極致輕量架構**：內建 Stale-While-Revalidate **Service Worker (`sw.js`)** 本機秒開快取與背景靜默更新、`mail.js` **按需懶載入**（首次開啟日曆少下載 **37%** 阻塞資源，gzip 僅 **73.2 KB**）、`docs/` 自動零依賴壓縮建置，以及零 console 錯誤內嵌 SVG 圖示
+- **✨ Refined Liquid Glass 浮島 UI（60fps GPU 最佳化）**：頂部導覽、月曆與行程／郵件拆分為獨立圓角浮島，大型捲動區域改採分層高光曲面＋CSS `contain: layout style` 徹底消除捲動延遲，精簡右上角 4 顆圓形功能鈕（搜尋／Google 日曆月檢視／同步＋掃描帳單／設定）、底部常駐可點擊日曆篩選膠囊（Google 日曆＋🎂 生日＋Tasks＋專屬假期），完整保留 **5 套深淺配色與 6 種強調色**
 - **📬 Gmail 收件匣（完全走 Gmail 原生規則）**：頂部一鍵切換「📅 日曆 / 📬 郵件」（`Alt+1` / `Alt+2`），支援原生分類（主要／最新資訊／促銷／社交）與自建標籤、**批次多選操作**、**5 秒復原**、**完整討論串展開與附件下載**、**深色護眼閱讀**、**回覆／全部回覆／轉寄＋夾帶附件**、**🚫 垃圾郵件回報**、**🔕 一鍵退訂電子報**、**⏰ 稍後處理（Snooze）轉日曆／待辦提醒**，以及 Chrome 工具列 **右上紅（未讀信）＋下方藍（下場行程）** 雙色即時同步徽章
 - **🧹 免 API Key 智慧整理 & 每日自動排程**：先掃描預覽再一鍵執行——**🛡️ 電子保單永久歸檔至「保單資訊」**、**💳 信用卡對帳單（1 個月內歸檔「信用卡資訊」、超過 1 個月移至垃圾桶）**、**🗑️ 可自訂 3／7／14／30 天舊信直接刪除（已加星號 ★ 一律保留）**、過期促銷／社交／驗證碼整理與自動帳單入曆
 - **💳 帳單統一收納進 `Tasks · Limited`**：拿掉獨立「繳費」分頁與頂部大條帳單橫幅，行程區純淨呈現每日行程；所有帳單整合至 **`Tasks → Limited（期限與帳單）`**，圓形勾選即同步標記「已繳費 ✓」並即時彙整本月待繳金額
 - **🪟 Chrome 一鍵彈出浮動視窗（Popup 模式）**：點工具列圖示直接跳出寬版浮動視窗、不擠壓網頁排版（也可隨時切回側邊欄或彈出獨立視窗）
 - **📱 Android 原生 App + 桌面小工具（Home Screen Widget）**：App 內建雲端自動更新畫面，桌面小工具顯示今日日期、即時天氣、本週 7 天迷你條與可捲動行程／繳費／Tasks 清單
-- **⚡ 秒開體驗 + 背景靜默同步**：多月與多資料夾快取 + 背景預熱，切月與看信零等待
-- **📅 完整 Google 行事曆 & Tasks 讀寫**：多日曆篩選／改色、跨日／重複行程、24 小時制圓形時鐘選時、自然語言一句話新增、會議連結一鍵加入、台灣氣象署 (CWA)／Open-Meteo 預報、農曆與 24 節氣、專屬假期管理
+- **📅 完整 Google 行事曆 & Tasks 讀寫**：常駐日曆篩選／改色、全框點擊直開日期選單、跨日／重複行程、24 小時制圓形時鐘選時、自然語言一句話新增、會議連結一鍵加入、台灣氣象署 (CWA)／Open-Meteo 預報、農曆與 24 節氣、專屬假期管理
 
 ---
 
@@ -17,14 +17,14 @@
 
 ```text
 smart-calendar-extension/
-├── shell-extension/    # 【推薦】Chrome 自動更新版外殼（點擊直接彈出 Popup，自動同步 GitHub Pages）
-├── docs/               # GitHub Pages 線上發佈目錄（Chrome 與 Android App 共用自動更新來源）
-├── extension/          # 獨立離線版 Chrome 擴充功能（主來源：sidepanel.* + mail.js）
+├── shell-extension/    # 【推薦】Chrome 自動更新版外殼（點擊直接彈出 Popup，搭配 sw.js 秒開 GitHub Pages）
+├── docs/               # GitHub Pages 線上發佈壓縮目錄（Chrome 與 Android App 共用自動更新來源）
+├── extension/          # 獨立離線版 Chrome 擴充功能（未壓縮可讀主來源：sidepanel.* + mail.js + sw.js）
 ├── android/            # 原生 Android App + 桌面小工具原始碼與一鍵編譯腳本 (build-apk.sh)
 ├── gas/
 │   └── Code.gs         # Google Apps Script 後端程式（v2.5.0+：日曆 + Tasks + Gmail 原生收發、退訂、附件、已繳費切換與智慧整理）
 ├── scripts/
-│   └── sync-docs.mjs   # 一鍵同步 extension/ → docs/ 並驗證所有 JS/GAS 語法
+│   └── sync-docs.mjs   # 一鍵壓縮並同步 extension/ → docs/，自動標註版號與驗證所有 JS/SW/GAS 語法
 └── README.md
 ```
 

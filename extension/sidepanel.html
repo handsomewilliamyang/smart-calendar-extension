@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Calendar 智慧月曆 & Gmail 收件匣</title>
   <meta name="description" content="整合 Google 行事曆、Gmail 收件匣與智慧整理、Google Tasks 與即時天氣的 Chrome 智慧助手" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d94f3d'/%3E%3Crect x='6' y='8' width='20' height='18' rx='4' fill='%23fff'/%3E%3Cpath d='M6 13h20' stroke='%23d94f3d' stroke-width='2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
-<body>
+<body data-mail-src="mail.js">
   <div id="app" class="app-shell" data-view="calendar">
     <!-- 頂部導覽與天氣列 -->
     <header class="top-header">
@@ -892,7 +893,7 @@
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-tall settings-modal-card">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v3.1.6</span></h3>
+          <h3 id="settingsModalTitle" class="modal-title">連線與偏好設定 <span class="helper-inline">v4.0.0</span></h3>
           <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="關閉">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
@@ -1216,6 +1217,5 @@
   </div>
 
   <script src="sidepanel.js"></script>
-  <script src="mail.js"></script>
 </body>
 </html>
