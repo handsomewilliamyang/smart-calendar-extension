@@ -6142,13 +6142,12 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   border: 1px solid var(--lg-border);
 }
 
-/* 郵件工作區浮島（同樣以無延遲曲面＋containment 確保捲動 60fps） */
+/* 郵件工作區浮島（無延遲高光曲面，不套用 contain 以避免沙盒 iframe 合成異常） */
 .mail-workspace {
   background: linear-gradient(180deg, var(--lg-island-top) 0%, var(--lg-island) 100%);
   border: 1px solid var(--lg-border);
   border-radius: 20px;
   box-shadow: var(--lg-specular), var(--lg-shadow);
-  contain: layout style;
 }
 
 .mail-folder-bar {

@@ -746,22 +746,85 @@
   }
 
   function buildSandboxedHtmlDoc(rawHtml) {
-    const clean = String(rawHtml || '')
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    const source = String(rawHtml || '');
     const darkCss = mailState.settings.darkReader
       ? `
         html { background: #ffffff; filter: invert(0.91) hue-rotate(180deg); }
         img, picture, video, svg, [style*="background-image"] { filter: invert(1) hue-rotate(180deg); }
       `
       : '';
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>
-      body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 14px; line-height: 1.65; color: #1c1917; background: #ffffff; margin: 16px; word-break: break-word; }
+    const baseStyle = `
+      :where(html, body) { background: #ffffff; color: #1c1917; }
+      body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 14px; line-height: 1.65; margin: 16px; word-break: break-word; overflow-wrap: anywhere; }
       img { max-width: 100%; height: auto; }
       table { max-width: 100% !important; }
       a { color: #1a73e8; }
-      ${darkCss}
-    </style></head><body>${clean}</body></html>`;
+    `;
+
+    try {
+      const doc = new DOMParser().parseFromString(source, 'text/html');
+
+      // 1. 移除腳本與會干擾或阻擋閱讀的嵌入／CSP 標籤（絕不破壞 URL 參數或文字引號）
+      doc.querySelectorAll('script, iframe, object, embed, base').forEach((node) => node.remove());
+      doc.querySelectorAll('meta[http-equiv]').forEach((meta) => {
+        const equiv = String(meta.getAttribute('http-equiv') || '').trim().toLowerCase();
+        if (equiv === 'refresh' || equiv === 'content-security-policy') {
+          meta.remove();
+        }
+      });
+
+      // 2. 僅在真實 DOM 屬性層移除 on* 事件與 javascript:/vbscript: 連結
+      doc.querySelectorAll('*').forEach((el) => {
+        for (const attr of Array.from(el.attributes)) {
+          const name = attr.name.toLowerCase();
+          const val = String(attr.value || '').trim();
+          if (name.startsWith('on')) {
+            el.removeAttribute(attr.name);
+          } else if (
+            (name === 'href' || name === 'src' || name === 'action' || name === 'xlink:href') &&
+            /^(?:javascript|vbscript):/i.test(val)
+          ) {
+            el.removeAttribute(attr.name);
+          }
+        }
+      });
+
+      // 3. 若原信使用舊式 <body bgcolor="...">，轉成背景色避免深底白字信件變成白底白字
+      if (doc.body && doc.body.hasAttribute('bgcolor') && !doc.body.style.backgroundColor) {
+        const bg = String(doc.body.getAttribute('bgcolor') || '').trim();
+        if (bg) doc.body.style.backgroundColor = bg;
+      }
+
+      const head = doc.head || doc.createElement('head');
+      if (!doc.head && doc.documentElement) {
+        doc.documentElement.insertBefore(head, doc.body);
+      }
+
+      const charsetMeta = doc.createElement('meta');
+      charsetMeta.setAttribute('charset', 'utf-8');
+      const baseEl = doc.createElement('base');
+      baseEl.setAttribute('target', '_blank');
+      const defaultStyleEl = doc.createElement('style');
+      defaultStyleEl.textContent = baseStyle;
+
+      // 預設樣式置於最前，讓原信件自己的排版樣式優先
+      head.insertBefore(defaultStyleEl, head.firstChild);
+      head.insertBefore(baseEl, head.firstChild);
+      head.insertBefore(charsetMeta, head.firstChild);
+
+      if (darkCss) {
+        const darkStyleEl = doc.createElement('style');
+        darkStyleEl.textContent = darkCss;
+        head.appendChild(darkStyleEl);
+      }
+
+      return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+    } catch (_) {
+      const clean = source
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/(<[^>]+?)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '$1');
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>${baseStyle}${darkCss}</style></head><body>${clean}</body></html>`;
+    }
   }
 
   function closeReaderMenus() {
@@ -1051,7 +1114,12 @@
   }
 
   function renderBodyContent(detail) {
-    const hasHtml = Boolean(detail && detail.htmlBody && detail.htmlBody.trim());
+    const rawHtml = (detail && detail.htmlBody) ? String(detail.htmlBody).trim() : '';
+    const rawPlain = (detail && detail.plainBody) ? String(detail.plainBody).trim() : '';
+    const htmlHasVisible = Boolean(
+      rawHtml && (stripHtmlToText(rawHtml).length > 0 || /<(?:img|svg|picture|video|canvas|table)\b/i.test(rawHtml))
+    );
+    const hasHtml = htmlHasVisible || Boolean(rawHtml && !rawPlain);
     const useHtml = mailState.bodyMode === 'html' && hasHtml;
     if (mEl.modeHtmlBtn) mEl.modeHtmlBtn.classList.toggle('active', useHtml);
     if (mEl.modeTextBtn) mEl.modeTextBtn.classList.toggle('active', !useHtml);
@@ -1060,7 +1128,7 @@
     if (useHtml) {
       mEl.htmlFrame.classList.remove('hidden');
       mEl.plainBody.classList.add('hidden');
-      mEl.htmlFrame.srcdoc = buildSandboxedHtmlDoc(detail.htmlBody);
+      mEl.htmlFrame.srcdoc = buildSandboxedHtmlDoc(rawHtml);
     } else {
       mEl.htmlFrame.classList.add('hidden');
       mEl.htmlFrame.srcdoc = '';

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'smartcal-v4.0.0';
+const CACHE_VERSION = 'smartcal-v4.0.1';
 self.addEventListener('install', () => {
 self.skipWaiting();
 });
@@ -17,6 +17,7 @@ self.addEventListener('fetch', (event) => {
 const req = event.request;
 if (req.method !== 'GET') return;
 const url = new URL(req.url);
+if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 if (url.origin !== self.location.origin) return;
 const isHtmlNav =
 req.mode === 'navigate' ||

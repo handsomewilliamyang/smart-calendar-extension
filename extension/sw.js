@@ -3,7 +3,7 @@
    秒開本機快取＋背景靜默檢查更新，絕不攔截外部 API（GAS／氣象）
    ========================================================================== */
 
-const CACHE_VERSION = 'smartcal-v4.0.0';
+const CACHE_VERSION = 'smartcal-v4.0.1';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -26,7 +26,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // 僅快取同網域前端靜態資源，不攔截 Google Apps Script / 氣象 API
+  // 僅快取同網域 http/https 靜態資源，不攔截 about:srcdoc / blob / 外部 API
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (url.origin !== self.location.origin) return;
 
   const isHtmlNav =
