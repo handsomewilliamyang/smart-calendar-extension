@@ -1,242 +1,221 @@
 package com.williamyang.smartcalendar;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.Intent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.graphics.Color;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
-import android.view.Window;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.FrameLayout;
-
-import org.json.JSONObject;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    public static final String EXTRA_DATE = "extra_date";
-    public static final String EXTRA_ACTION = "extra_action";
+    private EditText urlInput;
+    private EditText tokenInput;
+    private EditText backupJsonInput;
+    private TextView statusLabel;
 
-    private static final String APP_HOST = "handsomewilliamyang.github.io";
-    private static final String APP_BASE_URL = "https://handsomewilliamyang.github.io/smart-calendar-extension/";
-
-    private FrameLayout rootContainer;
-    private WebView webView;
-    private boolean pageLoaded = false;
-
-    @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        rootContainer = new FrameLayout(this);
-        rootContainer.setBackgroundColor(Color.parseColor("#151618"));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.parseColor("#151618"));
 
-        // 確保在 Android 15+ Edge-to-Edge 下不與狀態列 / 導覽列重疊
-        rootContainer.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                android.graphics.Insets bars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.ime()
-                );
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(48, 64, 48, 64);
+        scroll.addView(root);
+
+        TextView title = new TextView(this);
+        title.setText("📅 Smart Calendar 月曆桌面小工具");
+        title.setTextColor(Color.parseColor("#F8FAFC"));
+        title.setTextSize(21f);
+        root.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("上方面板顯示完整月曆＋紅綠小圓點，下方自動列出近期行程、倒數時間與帳單，支援透明毛玻璃與自由縮放。");
+        sub.setTextColor(Color.parseColor("#94A3B8"));
+        sub.setTextSize(13f);
+        sub.setPadding(0, 12, 0, 28);
+        root.addView(sub);
+
+        root.addView(label("方式一：一鍵貼上網頁版「設定備份碼（JSON）」匯入"));
+        backupJsonInput = inputBox("在電腦版「設定 → 日曆 → 複製設定備份碼」後貼在此處…", 3);
+        root.addView(backupJsonInput);
+
+        Button importBtn = actionBtn("📥 匯入備份碼並立即同步", "#2563EB");
+        importBtn.setOnClickListener(v -> {
+            String raw = backupJsonInput.getText().toString();
+            if (StorageHelper.importBackupJson(this, raw)) {
+                urlInput.setText(StorageHelper.getGasUrl(this));
+                tokenInput.setText(StorageHelper.getGasToken(this));
+                backupJsonInput.setText("");
+                triggerSync("已匯入備份設定，正在同步整月行程…");
             } else {
-                @SuppressWarnings("deprecation")
-                int top = insets.getSystemWindowInsetTop();
-                @SuppressWarnings("deprecation")
-                int bottom = insets.getSystemWindowInsetBottom();
-                @SuppressWarnings("deprecation")
-                int left = insets.getSystemWindowInsetLeft();
-                @SuppressWarnings("deprecation")
-                int right = insets.getSystemWindowInsetRight();
-                v.setPadding(left, top, right, bottom);
-            }
-            return insets;
-        });
-
-        webView = new WebView(this);
-        webView.setLayoutParams(new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-        ));
-        rootContainer.addView(webView);
-        setContentView(rootContainer);
-
-        // 套用上次儲存的主題顏色至狀態列
-        JSONObject savedSettings = StorageHelper.getJsonObject(this, StorageHelper.KEY_SETTINGS);
-        applySystemBarTheme(savedSettings.optString("theme", "dark"));
-
-        WebSettings ws = webView.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setDatabaseEnabled(true);
-        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        ws.setSupportMultipleWindows(false);
-
-        webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
-        webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                if (uri == null) return false;
-                String host = uri.getHost();
-                if (host != null && host.equalsIgnoreCase(APP_HOST)) {
-                    return false;
-                }
-                openExternalUri(uri);
-                return true;
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                pageLoaded = true;
+                Toast.makeText(this, "備份碼格式不正確或缺少 Web App 網址", Toast.LENGTH_SHORT).show();
             }
         });
+        root.addView(importBtn);
 
-        webView.loadUrl(buildLaunchUrl(getIntent()));
-    }
+        TextView sec2 = label("方式二：手動輸入 Google Apps Script 連線");
+        sec2.setPadding(0, 32, 0, 8);
+        root.addView(sec2);
 
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        if (intent == null) return;
+        urlInput = inputBox("https://script.google.com/macros/s/.../exec", 1);
+        urlInput.setText(StorageHelper.getGasUrl(this));
+        root.addView(urlInput);
 
-        String date = intent.getStringExtra(EXTRA_DATE);
-        String action = intent.getStringExtra(EXTRA_ACTION);
+        tokenInput = inputBox("API Token（與 Code.gs 設定一致）", 1);
+        tokenInput.setText(StorageHelper.getGasToken(this));
+        root.addView(tokenInput);
 
-        if (pageLoaded && webView != null) {
-            if (date != null && date.matches("\\d{4}-\\d{2}-\\d{2}")) {
-                webView.evaluateJavascript(
-                        "window.smartCalSelectDate && window.smartCalSelectDate('" + date + "');",
-                        null
-                );
-            }
-            if ("add".equals(action)) {
-                webView.evaluateJavascript(
-                        "window.smartCalOpenAdd && window.smartCalOpenAdd('event');",
-                        null
-                );
-            }
-        } else if (webView != null) {
-            webView.loadUrl(buildLaunchUrl(intent));
+        Button saveSyncBtn = actionBtn("💾 儲存連線並同步月曆小工具", "#D94F3D");
+        saveSyncBtn.setOnClickListener(v -> {
+            StorageHelper.saveConnection(
+                this,
+                urlInput.getText().toString(),
+                tokenInput.getText().toString()
+            );
+            triggerSync("已儲存設定，正在同步整月行程…");
+        });
+        root.addView(saveSyncBtn);
+
+        TextView sec3 = label("外觀風格與每週起始日");
+        sec3.setPadding(0, 32, 0, 12);
+        root.addView(sec3);
+
+        LinearLayout styleRow = new LinearLayout(this);
+        styleRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] styles = {
+            {"半透明暗色", "glass-dark"},
+            {"半透明亮色", "glass-light"},
+            {"實色深色", "solid-dark"},
+            {"實色淺色", "solid-light"}
+        };
+        for (String[] pair : styles) {
+            Button b = new Button(this);
+            b.setText(pair[0]);
+            b.setTextSize(11f);
+            b.setTextColor(Color.WHITE);
+            b.setBackgroundColor(Color.parseColor("#262A32"));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(6, 0, 6, 0);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                StorageHelper.setWidgetStyle(this, pair[1]);
+                SmartCalendarWidgetProvider.refreshAllWidgets(this);
+                Toast.makeText(this, "已切換為「" + pair[0] + "」", Toast.LENGTH_SHORT).show();
+            });
+            styleRow.addView(b);
         }
-    }
+        root.addView(styleRow);
 
-    @Override
-    protected void onPause() {
-        super.onPause();
-        // 離開 App 回到桌面時確保小工具立即反映最新變更
-        SmartCalendarWidgetProvider.requestLocalUpdate(this);
-    }
+        LinearLayout wkRow = new LinearLayout(this);
+        wkRow.setOrientation(LinearLayout.HORIZONTAL);
+        wkRow.setPadding(0, 12, 0, 8);
+        Button monBtn = new Button(this);
+        monBtn.setText("每週從「週一」開始");
+        monBtn.setTextColor(Color.WHITE);
+        monBtn.setBackgroundColor(Color.parseColor("#262A32"));
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMargins(6, 0, 6, 0);
+        monBtn.setLayoutParams(lp1);
+        monBtn.setOnClickListener(v -> {
+            StorageHelper.setWeekStart(this, 1);
+            SmartCalendarWidgetProvider.refreshAllWidgets(this);
+            Toast.makeText(this, "已設定為週一起始", Toast.LENGTH_SHORT).show();
+        });
 
-    @SuppressWarnings("deprecation")
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
-    }
+        Button sunBtn = new Button(this);
+        sunBtn.setText("每週從「週日」開始");
+        sunBtn.setTextColor(Color.WHITE);
+        sunBtn.setBackgroundColor(Color.parseColor("#262A32"));
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp2.setMargins(6, 0, 6, 0);
+        sunBtn.setLayoutParams(lp2);
+        sunBtn.setOnClickListener(v -> {
+            StorageHelper.setWeekStart(this, 0);
+            SmartCalendarWidgetProvider.refreshAllWidgets(this);
+            Toast.makeText(this, "已設定為週日起始", Toast.LENGTH_SHORT).show();
+        });
+        wkRow.addView(monBtn);
+        wkRow.addView(sunBtn);
+        root.addView(wkRow);
 
-    private String buildLaunchUrl(Intent intent) {
-        StringBuilder sb = new StringBuilder(APP_BASE_URL);
-        sb.append("?t=").append(System.currentTimeMillis());
-        if (intent != null) {
-            String date = intent.getStringExtra(EXTRA_DATE);
-            if (date != null && date.matches("\\d{4}-\\d{2}-\\d{2}")) {
-                sb.append("&date=").append(date);
-            }
-            String action = intent.getStringExtra(EXTRA_ACTION);
-            if ("add".equals(action)) {
-                sb.append("&action=add");
-            }
-        }
-        return sb.toString();
-    }
-
-    private void openExternalUri(Uri uri) {
-        try {
-            Intent viewIntent = new Intent(Intent.ACTION_VIEW, uri);
-            viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(viewIntent);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void applySystemBarTheme(String theme) {
-        boolean isLight = "light".equalsIgnoreCase(theme);
-        int bgColor = Color.parseColor(isLight ? "#FAF9F6" : "#151618");
-
-        runOnUiThread(() -> {
-            if (rootContainer != null) {
-                rootContainer.setBackgroundColor(bgColor);
-            }
-            Window window = getWindow();
-            if (window == null) return;
-            window.setStatusBarColor(bgColor);
-            window.setNavigationBarColor(bgColor);
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                WindowInsetsController ctrl = window.getInsetsController();
-                if (ctrl != null) {
-                    int flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                    ctrl.setSystemBarsAppearance(isLight ? flags : 0, flags);
-                }
+        Button pinBtn = actionBtn("📌 直接釘選月曆小工具到手機主畫面", "#059669");
+        pinBtn.setOnClickListener(v -> {
+            AppWidgetManager mgr = AppWidgetManager.getInstance(this);
+            ComponentName provider = new ComponentName(this, SmartCalendarWidgetProvider.class);
+            if (mgr.isRequestPinAppWidgetSupported()) {
+                mgr.requestPinAppWidget(provider, null, null);
             } else {
-                @SuppressWarnings("deprecation")
-                int vis = window.getDecorView().getSystemUiVisibility();
-                @SuppressWarnings("deprecation")
-                int lightFlag = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                if (isLight) {
-                    vis |= lightFlag;
-                } else {
-                    vis &= ~lightFlag;
-                }
-                @SuppressWarnings("deprecation")
-                int finalVis = vis;
-                window.getDecorView().setSystemUiVisibility(finalVis);
+                Toast.makeText(this, "請回到手機桌面長按空白處 → 點選「小工具」新增", Toast.LENGTH_LONG).show();
             }
         });
+        root.addView(pinBtn);
+
+        statusLabel = new TextView(this);
+        statusLabel.setText("目前狀態：" + StorageHelper.getLastSync(this));
+        statusLabel.setTextColor(Color.parseColor("#93C5FD"));
+        statusLabel.setTextSize(13f);
+        statusLabel.setPadding(0, 24, 0, 0);
+        statusLabel.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.addView(statusLabel);
+
+        setContentView(scroll);
     }
 
-    private final class AndroidBridge {
-        @JavascriptInterface
-        public String storageGet(String key) {
-            return StorageHelper.getRaw(MainActivity.this, key);
-        }
+    private void triggerSync(String msg) {
+        statusLabel.setText(msg);
+        new Thread(() -> {
+            boolean ok = DataSyncHelper.syncNow(this);
+            SmartCalendarWidgetProvider.refreshAllWidgets(this);
+            runOnUiThread(() -> {
+                statusLabel.setText(ok
+                    ? "✅ 同步成功（" + StorageHelper.getLastSync(this) + "）"
+                    : "❌ 同步失敗，請確認 Web App 網址與 API Token");
+            });
+        }).start();
+    }
 
-        @JavascriptInterface
-        public void storageSet(String key, String jsonValue) {
-            StorageHelper.setRaw(MainActivity.this, key, jsonValue);
-            if (StorageHelper.KEY_CACHE.equals(key)
-                    || StorageHelper.KEY_SETTINGS.equals(key)
-                    || StorageHelper.KEY_WEATHER.equals(key)) {
-                SmartCalendarWidgetProvider.requestLocalUpdate(MainActivity.this);
-            }
-        }
+    private TextView label(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(Color.parseColor("#E5E7EB"));
+        tv.setTextSize(14f);
+        tv.setPadding(0, 0, 0, 10);
+        return tv;
+    }
 
-        @JavascriptInterface
-        public void setTheme(String theme) {
-            applySystemBarTheme(theme);
-        }
+    private EditText inputBox(String hint, int lines) {
+        EditText et = new EditText(this);
+        et.setHint(hint);
+        et.setHintTextColor(Color.parseColor("#6B7280"));
+        et.setTextColor(Color.WHITE);
+        et.setBackgroundColor(Color.parseColor("#22252C"));
+        et.setPadding(28, 22, 28, 22);
+        et.setMinLines(lines);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, 14);
+        et.setLayoutParams(lp);
+        return et;
+    }
 
-        @JavascriptInterface
-        public void openExternalUrl(String url) {
-            if (url == null || url.trim().isEmpty()) return;
-            openExternalUri(Uri.parse(url.trim()));
-        }
+    private Button actionBtn(String text, String hexColor) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(Color.parseColor(hexColor));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 8, 0, 12);
+        b.setLayoutParams(lp);
+        return b;
     }
 }

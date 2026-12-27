@@ -2,178 +2,140 @@ package com.williamyang.smartcalendar;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.Color;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.HashMap;
+import java.time.LocalDate;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
-public final class StorageHelper {
-    public static final String PREFS_NAME = "smart_calendar_prefs";
-    public static final String KEY_SETTINGS = "smartcal_settings_v1";
-    public static final String KEY_CACHE = "smartcal_cache_v1";
-    public static final String KEY_WEATHER = "smartcal_weather_cache_v1";
+public class StorageHelper {
+    private static final String PREF_NAME = "smartcal_android_prefs";
+    private static final String KEY_GAS_URL = "gas_url";
+    private static final String KEY_GAS_TOKEN = "gas_token";
+    private static final String KEY_WIDGET_STYLE = "widget_style";
+    private static final String KEY_CACHED_EVENTS = "cached_events_json";
+    private static final String KEY_CACHED_TASKS = "cached_tasks_json";
+    private static final String KEY_LAST_SYNC = "last_sync_label";
+    private static final String KEY_MONTH_OFFSET = "month_offset";
+    private static final String KEY_SELECTED_DATE = "selected_date_iso";
+    private static final String KEY_WEEK_START = "week_start";
+    private static final String KEY_HIDDEN_CALS = "hidden_calendars_json";
 
-    private StorageHelper() {}
-
-    public static SharedPreferences prefs(Context ctx) {
-        return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
     }
 
-    public static String getRaw(Context ctx, String key) {
-        return prefs(ctx).getString(key, null);
+    public static String getGasUrl(Context ctx) {
+        return prefs(ctx).getString(KEY_GAS_URL, "");
     }
 
-    public static void setRaw(Context ctx, String key, String json) {
-        prefs(ctx).edit().putString(key, json).apply();
+    public static String getGasToken(Context ctx) {
+        return prefs(ctx).getString(KEY_GAS_TOKEN, "");
     }
 
-    public static JSONObject getJsonObject(Context ctx, String key) {
-        String raw = getRaw(ctx, key);
-        if (raw == null || raw.isEmpty()) return new JSONObject();
+    public static void saveConnection(Context ctx, String url, String token) {
+        prefs(ctx).edit()
+            .putString(KEY_GAS_URL, url == null ? "" : url.trim())
+            .putString(KEY_GAS_TOKEN, token == null ? "" : token.trim())
+            .apply();
+    }
+
+    public static String getWidgetStyle(Context ctx) {
+        return prefs(ctx).getString(KEY_WIDGET_STYLE, "glass-dark");
+    }
+
+    public static void setWidgetStyle(Context ctx, String style) {
+        prefs(ctx).edit().putString(KEY_WIDGET_STYLE, style).apply();
+    }
+
+    public static int getWeekStart(Context ctx) {
+        return prefs(ctx).getInt(KEY_WEEK_START, 1); // 1 = 週一, 0 = 週日
+    }
+
+    public static void setWeekStart(Context ctx, int ws) {
+        prefs(ctx).edit().putInt(KEY_WEEK_START, ws).apply();
+    }
+
+    public static int getMonthOffset(Context ctx) {
+        return prefs(ctx).getInt(KEY_MONTH_OFFSET, 0);
+    }
+
+    public static void setMonthOffset(Context ctx, int offset) {
+        prefs(ctx).edit().putInt(KEY_MONTH_OFFSET, offset).apply();
+    }
+
+    public static LocalDate getSelectedDate(Context ctx) {
+        String iso = prefs(ctx).getString(KEY_SELECTED_DATE, "");
         try {
-            return new JSONObject(raw);
-        } catch (Exception e) {
-            return new JSONObject();
-        }
+            if (!iso.isEmpty()) return LocalDate.parse(iso);
+        } catch (Exception ignored) {}
+        return LocalDate.now();
     }
 
-    public static boolean isConfigured(Context ctx) {
-        JSONObject s = getJsonObject(ctx, KEY_SETTINGS);
-        String url = s.optString("gasUrl", "").trim();
-        String token = s.optString("gasToken", "").trim();
-        return !url.isEmpty() && !token.isEmpty();
+    public static void setSelectedDate(Context ctx, LocalDate d) {
+        prefs(ctx).edit().putString(KEY_SELECTED_DATE, d.toString()).apply();
     }
 
-    public static Set<String> getHiddenCalendars(JSONObject settings) {
+    public static void saveCache(Context ctx, String eventsJson, String tasksJson, String syncLabel) {
+        prefs(ctx).edit()
+            .putString(KEY_CACHED_EVENTS, eventsJson)
+            .putString(KEY_CACHED_TASKS, tasksJson)
+            .putString(KEY_LAST_SYNC, syncLabel)
+            .apply();
+    }
+
+    public static String getCachedEvents(Context ctx) {
+        return prefs(ctx).getString(KEY_CACHED_EVENTS, "[]");
+    }
+
+    public static String getCachedTasks(Context ctx) {
+        return prefs(ctx).getString(KEY_CACHED_TASKS, "[]");
+    }
+
+    public static String getLastSync(Context ctx) {
+        return prefs(ctx).getString(KEY_LAST_SYNC, "尚未同步");
+    }
+
+    public static Set<String> getHiddenCalendars(Context ctx) {
         Set<String> set = new HashSet<>();
-        JSONArray arr = settings.optJSONArray("hiddenCalendars");
-        if (arr != null) {
+        try {
+            JSONArray arr = new JSONArray(prefs(ctx).getString(KEY_HIDDEN_CALS, "[]"));
             for (int i = 0; i < arr.length(); i++) {
-                String v = arr.optString(i, "");
-                if (!v.isEmpty()) set.add(v);
+                set.add(arr.optString(i));
             }
-        }
+        } catch (Exception ignored) {}
         return set;
     }
 
-    public static Map<String, String> getColorOverrides(JSONObject settings) {
-        Map<String, String> map = new HashMap<>();
-        JSONObject obj = settings.optJSONObject("calendarColorOverrides");
-        if (obj != null) {
-            Iterator<String> keys = obj.keys();
-            while (keys.hasNext()) {
-                String k = keys.next();
-                String v = obj.optString(k, "");
-                if (!v.isEmpty()) map.put(k, v);
-            }
-        }
-        return map;
-    }
-
-    public static List<JSONObject> getAllCachedEvents(Context ctx) {
-        JSONObject cache = getJsonObject(ctx, KEY_CACHE);
-        List<JSONObject> list = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-
-        // 先讀取當前快取 events
-        collectEvents(cache.optJSONArray("events"), list, seen);
-
-        // 再補齊多月快取，確保跨月時本週條與未來 7 天清單完整
-        JSONObject months = cache.optJSONObject("months");
-        if (months != null) {
-            Iterator<String> keys = months.keys();
-            while (keys.hasNext()) {
-                JSONObject entry = months.optJSONObject(keys.next());
-                if (entry != null) {
-                    collectEvents(entry.optJSONArray("events"), list, seen);
-                }
-            }
-        }
-        return list;
-    }
-
-    private static void collectEvents(JSONArray arr, List<JSONObject> out, Set<String> seen) {
-        if (arr == null) return;
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject ev = arr.optJSONObject(i);
-            if (ev == null) continue;
-            String dedupe = ev.optString("id", "") + "|" + ev.optString("startDate", "") + "|" + ev.optString("startTime", "");
-            if (seen.add(dedupe)) {
-                out.add(ev);
-            }
-        }
-    }
-
-    public static List<JSONObject> getAllCachedTasks(Context ctx) {
-        JSONObject cache = getJsonObject(ctx, KEY_CACHE);
-        JSONArray arr = cache.optJSONArray("tasks");
-        List<JSONObject> list = new ArrayList<>();
-        if (arr != null) {
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject t = arr.optJSONObject(i);
-                if (t != null) list.add(t);
-            }
-        }
-        return list;
-    }
-
-    public static String resolveEventColorHex(JSONObject ev, Map<String, String> overrides) {
-        String calId = ev.optString("calendarId", "");
-        String calName = ev.optString("calendarName", "");
-        String evColorId = ev.optString("eventColorId", "");
-        if (evColorId.isEmpty()) {
-            if (!calId.isEmpty() && overrides.containsKey(calId)) {
-                return overrides.get(calId);
-            }
-            if (!calName.isEmpty() && overrides.containsKey(calName)) {
-                return overrides.get(calName);
-            }
-        }
-        String c = ev.optString("color", "");
-        if (!c.isEmpty()) return c;
-        return ev.optBoolean("isBill", false) ? "#DC2626" : "#2563EB";
-    }
-
-    public static int parseColorSafe(String hex, int fallback) {
-        if (hex == null || hex.trim().isEmpty()) return fallback;
+    public static boolean importBackupJson(Context ctx, String rawJson) {
         try {
-            return Color.parseColor(hex.trim());
+            JSONObject root = new JSONObject(rawJson.trim());
+            JSONObject s = root.has("settings") ? root.getJSONObject("settings") : root;
+            String url = s.optString("gasUrl", s.optString("webAppUrl", ""));
+            String token = s.optString("gasToken", s.optString("apiToken", ""));
+            if (url.isEmpty()) return false;
+
+            SharedPreferences.Editor ed = prefs(ctx).edit();
+            ed.putString(KEY_GAS_URL, url.trim());
+            ed.putString(KEY_GAS_TOKEN, token.trim());
+
+            String wStyle = s.optString("androidWidgetStyle", "");
+            if (wStyle.isEmpty()) {
+                String theme = s.optString("theme", "dark");
+                wStyle = "light".equals(theme) ? "glass-light" : "glass-dark";
+            }
+            ed.putString(KEY_WIDGET_STYLE, wStyle);
+
+            if (s.has("weekStart")) {
+                ed.putInt(KEY_WEEK_START, s.optInt("weekStart", 1));
+            }
+            if (s.has("hiddenCalendars")) {
+                ed.putString(KEY_HIDDEN_CALS, s.getJSONArray("hiddenCalendars").toString());
+            }
+            ed.apply();
+            return true;
         } catch (Exception e) {
-            return fallback;
+            return false;
         }
-    }
-
-    public static String formatDateKey(Calendar cal) {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        return sdf.format(cal.getTime());
-    }
-
-    public static String formatDateKey(Date date) {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        return sdf.format(date);
-    }
-
-    public static String decodeWmoIcon(int code) {
-        if (code == 0) return "☀️";
-        if (code == 1) return "🌤️";
-        if (code == 2) return "⛅";
-        if (code == 3) return "☁️";
-        if (code == 45 || code == 48) return "🌫️";
-        if ((code >= 51 && code <= 57) || (code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "🌧️";
-        if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "❄️";
-        if (code >= 95) return "⛈️";
-        return "🌤️";
     }
 }
