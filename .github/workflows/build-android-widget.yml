@@ -7,6 +7,9 @@ on:
       - 'android/**'
       - '.github/workflows/build-android-widget.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -15,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -24,7 +27,9 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install Build Tools & Platform 34
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Compile & Package APK
         run: |
@@ -33,18 +38,26 @@ jobs:
           mkdir -p build/gen build/obj build/dex build/apk
 
           "$BUILD_TOOLS/aapt2" compile --dir android/res -o build/res.zip
-          "$BUILD_TOOLS/aapt2" link             -I "$ANDROID_JAR"             --manifest android/AndroidManifest.xml             --java build/gen             -o build/unaligned.apk             build/res.zip
+          "$BUILD_TOOLS/aapt2" link \
+            -I "$ANDROID_JAR" \
+            --manifest android/AndroidManifest.xml \
+            --java build/gen \
+            -o build/unaligned.apk \
+            build/res.zip
 
           find android/src build/gen -name "*.java" > build/sources.txt
           javac --release 11 -classpath "$ANDROID_JAR" -d build/obj @build/sources.txt
 
           "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --output build/dex $(find build/obj -name "*.class")
           cp build/unaligned.apk build/unsigned.apk
-          cd build/dex && zip -u ../unsigned.apk classes.dex && cd ../..
+          (cd build/dex && zip -u ../unsigned.apk classes.dex)
 
           "$BUILD_TOOLS/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-          keytool -genkeypair -v -keystore build/debug.keystore -storepass android             -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000             -dname "CN=SmartCalendar,O=WilliamYang,C=TW"
-          "$BUILD_TOOLS/apksigner" sign --ks build/debug.keystore --ks-pass pass:android             --out build/SmartCalendar-MonthWidget-v3.0.0.apk build/aligned.apk
+          keytool -genkeypair -v -keystore build/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=SmartCalendar,O=WilliamYang,C=TW"
+          "$BUILD_TOOLS/apksigner" sign --ks build/debug.keystore --ks-pass pass:android \
+            --out build/SmartCalendar-MonthWidget-v3.0.0.apk build/aligned.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
