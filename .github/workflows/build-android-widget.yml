@@ -56,6 +56,9 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Compile & Package APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -e
           BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
@@ -78,14 +81,17 @@ jobs:
           (cd build/dex && zip -u ../unsigned.apk classes.dex)
 
           "$BUILD_TOOLS/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-          keytool -genkeypair -v -keystore build/debug.keystore -storepass android \
-            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=SmartCalendar,O=WilliamYang,C=TW"
-          "$BUILD_TOOLS/apksigner" sign --ks build/debug.keystore --ks-pass pass:android \
-            --out build/SmartCalendar-MonthWidget-v3.0.0.apk build/aligned.apk
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "請先在 Settings → Secrets and variables → Actions 設定 KEYSTORE_BASE64 和 KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          "$BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 \
+            --ks-key-alias smartcal --ks-pass env:KEYSTORE_PASSWORD \
+            --out build/SmartCalendar-MonthWidget-v3.1.0.apk build/aligned.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SmartCalendar-MonthWidget-v3.0.0-APK
-          path: build/SmartCalendar-MonthWidget-v3.0.0.apk
+          name: SmartCalendar-MonthWidget-v3.1.0-APK
+          path: build/SmartCalendar-MonthWidget-v3.1.0.apk
