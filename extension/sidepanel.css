@@ -6398,3 +6398,19 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 
 
+
+/* ===== 4.0.1 輕量外觀：拿掉毛玻璃、提高可讀性 ===== */
+*, *::before, *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.top-header, .weather-detail-drawer, .mail-card-hover-bar, .mail-reader-topbar,
+.mail-snooze-menu, .mail-reader-more-menu, .toast, .mail-folder-bar {
+  background-color: var(--surface);
+}
+.day-number { font-weight: 650; font-variant-numeric: tabular-nums; }
+.day-lunar { font-size: 10.5px; opacity: 0.95; }
+.day-cell { border-radius: 14px; transition: background-color 0.12s ease; }
+.day-cell:hover { background-color: var(--surface-hover); }
+.agenda-card { border-radius: 14px; }
+.agenda-card:hover { background-color: var(--surface-subtle); }

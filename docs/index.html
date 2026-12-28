@@ -399,7 +399,7 @@
 <div class="skel-line w-90"></div>
 <div class="skel-line w-60"></div>
 </div>
-<iframe id="mailHtmlFrame" class="mail-html-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="郵件完整 HTML 內容"></iframe>
+<iframe id="mailHtmlFrame" class="mail-html-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="郵件完整 HTML 內容"></iframe>
 <pre id="mailPlainBody" class="mail-plain-body hidden"></pre>
 </div>
 <div id="mailReplyBox" class="mail-reply-box hidden">
@@ -570,12 +570,12 @@
 </div>
 </div>
 <div class="field">
-<label for="composeSubjectInput">主旨（選填）</label>
-<input id="composeSubjectInput" type="text" placeholder="輸入信件主旨（可留空）…" />
+<label for="composeSubjectInput">主旨</label>
+<input id="composeSubjectInput" type="text" required placeholder="輸入信件主旨…" />
 </div>
 <div class="field">
-<label for="composeBodyInput">內容（選填）</label>
-<textarea id="composeBodyInput" rows="6" placeholder="輸入信件內容（可留空直接寄出，或先存成草稿）…"></textarea>
+<label for="composeBodyInput">內容</label>
+<textarea id="composeBodyInput" rows="6" required placeholder="輸入信件內容…"></textarea>
 </div>
 <div class="mail-attach-picker-row">
 <label class="mail-attach-pick-btn">
@@ -584,16 +584,9 @@
 </label>
 <div id="composeAttachList" class="mail-attach-pending-list"></div>
 </div>
-<p id="composeDraftHint" class="helper-text hidden" style="margin:4px 0 0 0;"></p>
-<div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-<div style="display:flex;gap:6px;align-items:center;">
-<button type="button" id="saveComposeDraftBtn" class="secondary-btn">📝 存成草稿</button>
-<button type="button" id="discardComposeDraftBtn" class="text-btn danger-text hidden">捨棄草稿</button>
-</div>
-<div style="display:flex;gap:8px;align-items:center;">
+<div class="modal-footer">
 <button type="button" id="cancelComposeBtn" class="secondary-btn">取消</button>
 <button type="submit" id="sendComposeBtn" class="primary-btn">寄出信件</button>
-</div>
 </div>
 </form>
 </div>
@@ -882,12 +875,8 @@
 </label>
 <label class="inline-check">
 <input id="desktopNotifToggle" type="checkbox" checked />
-<span>行程／待辦跳出桌面通知（含會議前提醒與當日全天行程／帳單）</span>
+<span>會議前 10 分鐘跳出桌面通知（附「直接加入會議」按鈕）</span>
 </label>
-<div class="settings-btn-row" style="margin-top:4px;">
-<button id="testDesktopNotifBtn" type="button" class="secondary-btn">🔔 測試日曆桌面通知</button>
-</div>
-<p id="testNotifFeedback" class="helper-text hidden"></p>
 </div>
 <div class="settings-btn-row" style="margin-top:8px;">
 <button id="popoutWinBtn" type="button" class="secondary-btn hidden">🪟 彈出獨立視窗</button>
@@ -1081,155 +1070,5 @@
 </div>
 </div>
 <script src="sidepanel.js?v=4.0.1"></script>
-
-<script>
-(() => {
-  'use strict';
-  const DRAFT_KEY = 'smartcal_compose_draft_v1';
-  const form = document.getElementById('mailComposeForm');
-  const toInput = document.getElementById('composeToInput');
-  const ccInput = document.getElementById('composeCcInput');
-  const subjInput = document.getElementById('composeSubjectInput');
-  const bodyInput = document.getElementById('composeBodyInput');
-  const saveDraftBtn = document.getElementById('saveComposeDraftBtn');
-  const discardDraftBtn = document.getElementById('discardComposeDraftBtn');
-  const draftHint = document.getElementById('composeDraftHint');
-  const fabBtn = document.getElementById('mailFabComposeBtn');
-
-  function showMiniToast(msg) {
-    const t = document.getElementById('toast');
-    if (t) {
-      t.textContent = msg;
-      t.classList.remove('hidden');
-      clearTimeout(window.__smartcalToastTimer);
-      window.__smartcalToastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
-    }
-  }
-
-  function loadDraft() {
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch { return null; }
-  }
-
-  function saveDraft(silent) {
-    if (!toInput || !subjInput || !bodyInput) return;
-    const data = {
-      to: toInput.value || '',
-      cc: ccInput ? (ccInput.value || '') : '',
-      subject: subjInput.value || '',
-      body: bodyInput.value || '',
-      savedAt: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
-    };
-    if (!data.to && !data.cc && !data.subject && !data.body) {
-      if (!silent) showMiniToast('目前沒有可儲存的草稿內容');
-      return;
-    }
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
-      if (draftHint) {
-        draftHint.textContent = `📝 已儲存草稿（${data.savedAt}），下次開啟撰寫視窗會自動帶入`;
-        draftHint.classList.remove('hidden');
-      }
-      if (discardDraftBtn) discardDraftBtn.classList.remove('hidden');
-      if (!silent) {
-        showMiniToast('📝 已儲存為草稿');
-        const modal = document.getElementById('mailComposeModal');
-        if (modal) modal.classList.add('hidden');
-      }
-    } catch {}
-  }
-
-  function clearDraft() {
-    try { localStorage.removeItem(DRAFT_KEY); } catch {}
-    if (draftHint) draftHint.classList.add('hidden');
-    if (discardDraftBtn) discardDraftBtn.classList.add('hidden');
-  }
-
-  function restoreDraftIfPresent() {
-    const d = loadDraft();
-    if (!d) {
-      if (draftHint) draftHint.classList.add('hidden');
-      if (discardDraftBtn) discardDraftBtn.classList.add('hidden');
-      return;
-    }
-    setTimeout(() => {
-      if (toInput && !toInput.value && d.to) toInput.value = d.to;
-      if (ccInput && !ccInput.value && d.cc) ccInput.value = d.cc;
-      if (subjInput && !subjInput.value && d.subject) subjInput.value = d.subject;
-      if (bodyInput && !bodyInput.value && d.body) bodyInput.value = d.body;
-      if (draftHint) {
-        draftHint.textContent = `📝 已自動還原上次草稿（儲存於 ${d.savedAt || '稍早'}）`;
-        draftHint.classList.remove('hidden');
-      }
-      if (discardDraftBtn) discardDraftBtn.classList.remove('hidden');
-    }, 30);
-  }
-
-  if (subjInput) subjInput.removeAttribute('required');
-  if (bodyInput) bodyInput.removeAttribute('required');
-
-  if (saveDraftBtn) {
-    saveDraftBtn.addEventListener('click', () => saveDraft(false));
-  }
-  if (discardDraftBtn) {
-    discardDraftBtn.addEventListener('click', () => {
-      clearDraft();
-      if (toInput) toInput.value = '';
-      if (ccInput) ccInput.value = '';
-      if (subjInput) subjInput.value = '';
-      if (bodyInput) bodyInput.value = '';
-      showMiniToast('已清除草稿');
-    });
-  }
-  if (fabBtn) {
-    fabBtn.addEventListener('click', restoreDraftIfPresent);
-  }
-  if (form) {
-    form.addEventListener('submit', () => {
-      setTimeout(clearDraft, 400);
-    }, true);
-  }
-
-  // Test Desktop Notification handler
-  const testNotifBtn = document.getElementById('testDesktopNotifBtn');
-  const testNotifFeedback = document.getElementById('testNotifFeedback');
-  if (testNotifBtn) {
-    testNotifBtn.addEventListener('click', async () => {
-      if (testNotifFeedback) {
-        testNotifFeedback.classList.remove('hidden');
-        testNotifFeedback.textContent = '正在發送測試通知…';
-      }
-      let sentViaExt = false;
-      try {
-        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-          chrome.runtime.sendMessage({ type: 'SMARTCAL_TEST_NOTIF' });
-          sentViaExt = true;
-        }
-      } catch {}
-      try {
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: 'SMARTCAL_TEST_NOTIF' }, '*');
-          sentViaExt = true;
-        }
-      } catch {}
-      if (!sentViaExt && typeof Notification !== 'undefined') {
-        if (Notification.permission === 'default') {
-          await Notification.requestPermission();
-        }
-        if (Notification.permission === 'granted') {
-          new Notification('📅 Smart Calendar 測試通知', {
-            body: '如果你看到這則訊息，代表日曆桌面通知已正常運作！'
-          });
-        }
-      }
-      if (testNotifFeedback) {
-        testNotifFeedback.textContent = '已送出測試通知！若螢幕右下角未跳出橫幅，請檢查 Windows「設定 → 系統 → 通知」是否已允許 Google Chrome，並關閉「請勿打擾／專注輔助」。';
-      }
-    });
-  }
-})();
-</script>
 </body>
 </html>
