@@ -3,6 +3,7 @@ package com.williamyang.smartcalendar;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.util.TypedValue;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 import org.json.JSONArray;
@@ -84,7 +85,7 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
             LocalDate today = LocalDate.now();
             LocalDate selected = StorageHelper.getSelectedDate(ctx);
             LocalDate startRange = selected.isBefore(today) ? selected : today;
-            LocalDate endRange = startRange.plusDays(14);
+            LocalDate endRange = startRange.plusDays(StorageHelper.getAgendaDays(ctx));
             LocalDateTime now = LocalDateTime.now();
             Set<String> hidden = StorageHelper.getHiddenCalendars(ctx);
 
@@ -151,6 +152,9 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
 
             Collections.sort(rows, Comparator.comparing(r -> r.sortKey));
 
+            int max = StorageHelper.getAgendaCount(ctx);
+            if (max > 0 && rows.size() > max) rows.subList(max, rows.size()).clear();
+
             // Hide repeated date labels on consecutive rows of the same date (exact same clean look as 1506.png)
             String prevIso = "";
             for (RowItem r : rows) {
@@ -189,6 +193,12 @@ public class SmartCalendarWidgetService extends RemoteViewsService {
             rv.setTextViewText(R.id.agendaTimeCol, r.timeRange);
             rv.setTextColor(R.id.agendaTimeCol,
                 Color.parseColor(isLight ? "#334155" : "#E2E8F0"));
+
+            int delta = StorageHelper.getFontDelta(ctx);
+            rv.setTextViewTextSize(R.id.agendaDateCol, TypedValue.COMPLEX_UNIT_SP, 11 + delta);
+            rv.setTextViewTextSize(R.id.agendaTitleCol, TypedValue.COMPLEX_UNIT_SP, 13 + delta);
+            rv.setTextViewTextSize(R.id.agendaCountdownCol, TypedValue.COMPLEX_UNIT_SP, 10 + delta);
+            rv.setTextViewTextSize(R.id.agendaTimeCol, TypedValue.COMPLEX_UNIT_SP, 11 + delta);
 
             rv.setOnClickFillInIntent(R.id.agendaRowRoot, new Intent());
             return rv;

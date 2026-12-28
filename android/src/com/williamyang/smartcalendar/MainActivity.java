@@ -7,17 +7,24 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 
 public class MainActivity extends Activity {
     private EditText urlInput;
     private EditText tokenInput;
     private EditText backupJsonInput;
     private TextView statusLabel;
+    private LinearLayout settingsBox;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -147,6 +154,11 @@ public class MainActivity extends Activity {
         wkRow.addView(sunBtn);
         root.addView(wkRow);
 
+        settingsBox = new LinearLayout(this);
+        settingsBox.setOrientation(LinearLayout.VERTICAL);
+        root.addView(settingsBox);
+        showWidgetSettings();
+
         Button pinBtn = actionBtn("📌 直接釘選月曆小工具到手機主畫面", "#059669");
         pinBtn.setOnClickListener(v -> {
             AppWidgetManager mgr = AppWidgetManager.getInstance(this);
@@ -176,11 +188,75 @@ public class MainActivity extends Activity {
             boolean ok = DataSyncHelper.syncNow(this);
             SmartCalendarWidgetProvider.refreshAllWidgets(this);
             runOnUiThread(() -> {
+                showWidgetSettings();
                 statusLabel.setText(ok
                     ? "✅ 同步成功（" + StorageHelper.getLastSync(this) + "）"
                     : "❌ 同步失敗，請確認 Web App 網址與 API Token");
             });
         }).start();
+    }
+
+    private void showWidgetSettings() {
+        settingsBox.removeAllViews();
+        addChoices("字體大小", "font_delta", StorageHelper.getFontDelta(this),
+            new String[]{"小", "中", "大"}, new int[]{-1, 0, 2});
+        addChoices("清單筆數", "agenda_count", StorageHelper.getAgendaCount(this),
+            new String[]{"3 筆", "5 筆", "10 筆", "全部"}, new int[]{3, 5, 10, 0});
+        addChoices("清單範圍", "agenda_days", StorageHelper.getAgendaDays(this),
+            new String[]{"7 天", "14 天", "30 天"}, new int[]{7, 14, 30});
+
+        addChoices("天氣城市（下次同步更新）", "weather_city", StorageHelper.getCity(this),
+            WeatherHelper.CITIES, new int[]{0, 1, 2, 3, 4});
+
+        settingsBox.addView(label("顯示的日曆（同步後才會列出）"));
+        Map<String, String> calendars = new LinkedHashMap<>();
+        try {
+            JSONArray events = new JSONArray(StorageHelper.getCachedEvents(this));
+            for (int i = 0; i < events.length(); i++) {
+                JSONObject ev = events.getJSONObject(i);
+                String id = ev.optString("calendarId", "");
+                if (!id.isEmpty()) calendars.put(id, ev.optString("calendarName", id));
+            }
+        } catch (Exception ignored) {}
+
+        Set<String> hidden = StorageHelper.getHiddenCalendars(this);
+        for (Map.Entry<String, String> cal : calendars.entrySet()) {
+            CheckBox box = new CheckBox(this);
+            box.setText(cal.getValue());
+            box.setTextColor(Color.WHITE);
+            box.setChecked(!hidden.contains(cal.getKey()) && !hidden.contains(cal.getValue()));
+            box.setOnCheckedChangeListener((v, checked) -> {
+                StorageHelper.setCalendarHidden(this, cal.getKey(), !checked);
+                if (checked) StorageHelper.setCalendarHidden(this, cal.getValue(), false);
+                SmartCalendarWidgetProvider.refreshAllWidgets(this);
+            });
+            settingsBox.addView(box);
+        }
+    }
+
+    private void addChoices(String title, String key, int current, String[] names, int[] values) {
+        settingsBox.addView(label(title));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, 0, 0, 16);
+        for (int i = 0; i < names.length; i++) {
+            final int value = values[i];
+            Button b = new Button(this);
+            b.setText(names[i]);
+            b.setTextColor(Color.WHITE);
+            b.setBackgroundColor(Color.parseColor(value == current ? "#2563EB" : "#262A32"));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(6, 0, 6, 0);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                StorageHelper.setInt(this, key, value);
+                SmartCalendarWidgetProvider.refreshAllWidgets(this);
+                showWidgetSettings();
+                if ("weather_city".equals(key)) triggerSync("正在更新天氣…");
+            });
+            row.addView(b);
+        }
+        settingsBox.addView(row);
     }
 
     private TextView label(String text) {

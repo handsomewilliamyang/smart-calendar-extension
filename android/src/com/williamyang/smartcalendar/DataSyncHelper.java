@@ -23,6 +23,13 @@ public class DataSyncHelper {
     }
 
     public static boolean syncNow(Context ctx) {
+        WeatherHelper.fetch(ctx);
+        boolean ok = fetchCalendar(ctx);
+        StorageHelper.setSyncResult(ctx, ok);
+        return ok;
+    }
+
+    private static boolean fetchCalendar(Context ctx) {
         String baseUrl = StorageHelper.getGasUrl(ctx);
         String token = StorageHelper.getGasToken(ctx);
         if (baseUrl == null || baseUrl.trim().isEmpty()) {
@@ -34,7 +41,7 @@ public class DataSyncHelper {
             LocalDate today = LocalDate.now();
             LocalDate targetMonth = today.plusMonths(StorageHelper.getMonthOffset(ctx)).withDayOfMonth(1);
             LocalDate start = targetMonth.minusDays(10);
-            LocalDate end = targetMonth.plusMonths(1).plusDays(21);
+            LocalDate end = targetMonth.plusMonths(1).plusDays(45);
 
             String cleanBase = baseUrl.trim();
             String sep = cleanBase.contains("?") ? "&" : "?";

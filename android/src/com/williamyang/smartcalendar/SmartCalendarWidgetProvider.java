@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
@@ -38,6 +39,21 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
         super.onReceive(context, intent);
         if (intent == null || intent.getAction() == null) return;
         String action = intent.getAction();
+
+        // 系統約每 30 分鐘發一次更新，順便在背景同步
+        if (AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(action)) {
+            final PendingResult pending = goAsync();
+            final Context app = context.getApplicationContext();
+            new Thread(() -> {
+                try {
+                    DataSyncHelper.syncNow(app);
+                    refreshAllWidgets(app);
+                } finally {
+                    pending.finish();
+                }
+            }).start();
+            return;
+        }
 
         if (ACTION_PREV_MONTH.equals(action)) {
             StorageHelper.setMonthOffset(context, StorageHelper.getMonthOffset(context) - 1);
@@ -170,6 +186,8 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
             int dot2Id = ctx.getResources().getIdentifier("day_dot2_" + idx, "id", ctx.getPackageName());
 
             views.setTextViewText(numId, String.valueOf(d.getDayOfMonth()));
+            views.setTextViewTextSize(numId, TypedValue.COMPLEX_UNIT_SP,
+                12 + StorageHelper.getFontDelta(ctx));
             if (isToday) {
                 views.setInt(numId, "setBackgroundResource", R.drawable.day_today_circle);
                 views.setTextColor(numId, Color.parseColor("#FBBF24"));
@@ -232,6 +250,9 @@ public class SmartCalendarWidgetProvider extends AppWidgetProvider {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         views.setOnClickPendingIntent(R.id.widgetAddBtn, addPi);
+
+        views.setTextViewText(R.id.widgetStatus, StorageHelper.getStatusLine(ctx));
+        views.setTextColor(R.id.widgetStatus, subTextColor);
 
         // Bind bottom agenda ListView
         Intent svcIntent = new Intent(ctx, SmartCalendarWidgetService.class);
