@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'smartcal-v4.0.1';
+const CACHE_VERSION = 'smartcal-v4.0.2';
 self.addEventListener('install', () => {
 self.skipWaiting();
 });
