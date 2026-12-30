@@ -6414,3 +6414,10 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .day-cell:hover { background-color: var(--surface-hover); }
 .agenda-card { border-radius: 14px; }
 .agenda-card:hover { background-color: var(--surface-subtle); }
+
+/* ===== 4.0.3 日曆／郵件上方按鈕一致 ===== */
+.header-row { min-height: 40px; }
+.header-actions { gap: 4px; }
+.header-actions .icon-btn { width: 32px; height: 32px; border-radius: 50%; }
+.header-actions .icon-btn svg { width: 16px; height: 16px; }
+#mailHeaderTitle .mail-clean-pill-btn { margin-left: 8px; height: 30px; }

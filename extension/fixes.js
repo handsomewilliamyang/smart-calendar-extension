@@ -1,4 +1,4 @@
-/* 4.0.2：存草稿、開啟 Gmail 視窗、通知測試 */
+/* 4.0.3：存草稿、統一上方按鈕、通知測試 */
 (() => {
   const $ = (id) => document.getElementById(id);
   const val = (id) => ($(id) ? $(id).value.trim() : '');
@@ -39,17 +39,26 @@
     send.before(draft);
   }
 
-  // 2. 郵件頁的「Gmail 網頁」按鈕
-  const clean = $('mailSmartCleanBtn');
-  if (clean) {
-    const gmail = makeBtn('↗ Gmail', () => {
+  // 2. 日曆和郵件的右上角都是：搜尋、開啟網頁版、同步、設定
+  const openCal = $('openGoogleCalBtn');
+  const mailSearch = $('mailToggleSearchBtn');
+  if (openCal && mailSearch) {
+    const gmail = document.createElement('button');
+    gmail.type = 'button';
+    gmail.className = 'icon-btn mail-only-action';
+    gmail.title = '開啟 Gmail 網頁';
+    gmail.setAttribute('aria-label', gmail.title);
+    gmail.innerHTML = openCal.innerHTML; // 與日曆使用同一個圖示
+    gmail.addEventListener('click', () => {
       window.open('https://mail.google.com/mail/u/0/', 'smartcal-gmail',
         'popup,width=1100,height=800');
     });
-    gmail.className = clean.className;
-    gmail.title = '用彈出視窗開啟 Gmail 網頁';
-    clean.after(gmail);
+    mailSearch.after(gmail);
   }
+  // 「整理」移到左側標題旁，讓右上角數量一致
+  const clean = $('mailSmartCleanBtn');
+  const mailTitle = $('mailHeaderTitle');
+  if (clean && mailTitle) mailTitle.append(clean);
 
   // 3. 通知測試與設定說明
   const toggle = $('desktopNotifToggle');
